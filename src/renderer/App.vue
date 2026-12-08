@@ -135,10 +135,18 @@ interface TabContextMenu {
 type TabBarItem = { type: 'tab'; tab: OpenTab; index: number } | { type: 'group'; group: TabGroup };
 
 interface RenameFileDialog {
-  tabId: string;
+  filePath: string;
+  tabId?: string;
   name: string;
   error: string;
   isRenaming: boolean;
+}
+
+interface WorkspaceFileContextMenu {
+  path: string;
+  name: string;
+  x: number;
+  y: number;
 }
 
 interface HelpItem {
@@ -328,6 +336,8 @@ const sidebarView = ref<'outline' | 'files'>(window.localStorage.getItem('markdo
 const workspacePath = ref(window.localStorage.getItem('markdown-editor.workspace-path') ?? '');
 const savedWorkspacePreferences = loadWorkspacePreferences(window.localStorage);
 const workspaceEntries = ref<DirectoryEntry[]>([]);
+const selectedWorkspacePath = ref('');
+const workspaceTreeRevision = ref(0);
 const workspaceSearchResults = ref<DirectoryEntry[]>([]);
 const workspaceSearch = ref('');
 const workspaceSearchContent = ref(false);
@@ -365,6 +375,7 @@ const selectedAssetPath = ref('');
 const imageUploadMode = ref<ImageUploadMode>(loadImageUploadMode());
 const cloudUploadDialog = ref<CloudUploadDialog | null>(null);
 const tabContextMenu = ref<TabContextMenu | null>(null);
+const workspaceFileContextMenu = ref<WorkspaceFileContextMenu | null>(null);
 const tabGroupDialog = ref<{ tabId: string; name: string } | null>(null);
 const tabGroupNameInput = ref<HTMLInputElement | null>(null);
 const renameFileDialog = ref<RenameFileDialog | null>(null);
@@ -2859,11 +2870,21 @@ function openRenameFileDialog(tabId: string): void {
 
   closeTabContextMenu();
   renameFileDialog.value = {
+    filePath: tab.file.path,
     tabId,
     name: tab.file.name,
     error: '',
     isRenaming: false,
   };
+  void nextTick(() => {
+    renameFileInput.value?.focus();
+    renameFileInput.value?.select();
+  });
+}
+
+function openRenameWorkspaceFileDialog(filePath: string, name: string): void {
+  workspaceFileContextMenu.value = null;
+  renameFileDialog.value = { filePath, name, error: '', isRenaming: false };
   void nextTick(() => {
     renameFileInput.value?.focus();
     renameFileInput.value?.select();
@@ -2885,16 +2906,18 @@ function renamedSiblingPath(filePath: string, newName: string): string {
 
 async function submitRenameFile(): Promise<void> {
   const dialog = renameFileDialog.value;
-  const tab = openTabs.value.find((item) => item.id === dialog?.tabId);
+  const tab = dialog?.tabId ? openTabs.value.find((item) => item.id === dialog.tabId) : undefined;
   const newName = dialog?.name.trim() ?? '';
-  if (!dialog || !tab?.file.path || dialog.isRenaming) {
+  if (!dialog || dialog.isRenaming) {
     return;
   }
   if (!newName || newName === '.' || newName === '..' || /[\\/\0]/.test(newName)) {
     dialog.error = '请输入有效的文件名';
     return;
   }
-  if (newName === tab.file.name) {
+  const oldName = tab?.file.name ?? dialog.filePath.split(/[\\/]/).at(-1) ?? dialog.name;
+  const oldPath = tab?.file.path ?? dialog.filePath;
+  if (newName === oldName) {
     closeRenameFileDialog();
     return;
   }
@@ -2903,8 +2926,6 @@ async function submitRenameFile(): Promise<void> {
     return;
   }
 
-  const oldPath = tab.file.path;
-  const oldName = tab.file.name;
   const targetPath = renamedSiblingPath(oldPath, newName);
   if (openTabs.value.some((item) => item !== tab && item.id === tabIdForPath(targetPath))) {
     dialog.error = '该文件已在另一个标签页打开';
@@ -2918,21 +2939,22 @@ async function submitRenameFile(): Promise<void> {
     if (!renamedFile.path) {
       throw new Error('重命名后没有返回有效的文件路径');
     }
-    const previousTabId = tab.id;
-    const nextTabId = tabIdForPath(renamedFile.path);
-    tab.id = nextTabId;
-    tab.file = setFileEncoding({ ...renamedFile, content: tab.source }, renamedFile.encoding ?? tab.file.encoding);
-    if (activeTabId.value === previousTabId) {
-      activeTabId.value = nextTabId;
-      currentFile.value = tab.file;
-    }
+    if (tab) {
+      const previousTabId = tab.id;
+      const nextTabId = tabIdForPath(renamedFile.path);
+      tab.id = nextTabId;
+      tab.file = setFileEncoding({ ...renamedFile, content: tab.source }, renamedFile.encoding ?? tab.file.encoding);
+      if (activeTabId.value === previousTabId) {
+        activeTabId.value = nextTabId;
+        currentFile.value = tab.file;
+      }
 
-    const sessionReferences = renameSessionFileReferences(session.value, oldPath, renamedFile.path, renamedFile.name);
-    persistTabSession({
-      ...sessionReferences,
-      filePath: renamedFile.path,
-      activeTabId: nextTabId,
-    }, { syncActive: false, syncPersist: true });
+      const sessionReferences = renameSessionFileReferences(session.value, oldPath, renamedFile.path, renamedFile.name);
+      persistTabSession({ ...sessionReferences, filePath: renamedFile.path, activeTabId: nextTabId }, { syncActive: false, syncPersist: true });
+    } else {
+      selectedWorkspacePath.value = renamedFile.path;
+      await refreshWorkspaceAfterRename();
+    }
     status.value = `已将 ${oldName} 重命名为 ${renamedFile.name}`;
     dialog.isRenaming = false;
     closeRenameFileDialog();
@@ -2951,6 +2973,7 @@ function closeTabContextMenu(): void {
 
 function closeFloatingMenus(event?: MouseEvent): void {
   closeTabContextMenu();
+  workspaceFileContextMenu.value = null;
   if (event?.target instanceof HTMLElement && event.target.closest('.recent-files-menu')) {
     return;
   }
@@ -3156,6 +3179,28 @@ async function loadWorkspaceEntries(): Promise<void> {
     workspaceEntries.value = [];
     workspaceError.value = '无法读取此文件夹';
   }
+}
+
+async function refreshWorkspaceAfterRename(): Promise<void> {
+  await loadWorkspaceEntries();
+  workspaceTreeRevision.value += 1;
+  const query = workspaceSearch.value.trim();
+  if (!query) return;
+  const generation = ++workspaceSearchGeneration;
+  workspaceSearchResults.value = [];
+  workspaceIsSearching.value = true;
+  await searchWorkspace(query, workspaceSearchContent.value, workspacePath.value, generation);
+}
+
+function openWorkspaceContextMenu(menu: WorkspaceFileContextMenu): void {
+  selectedWorkspacePath.value = menu.path;
+  workspaceFileContextMenu.value = menu;
+}
+
+function openSelectedWorkspaceFile(): void {
+  const filePath = workspaceFileContextMenu.value?.path;
+  workspaceFileContextMenu.value = null;
+  if (filePath) void openFilePath(filePath);
 }
 
 function setSidebarView(view: 'outline' | 'files'): void {
@@ -6418,6 +6463,24 @@ onBeforeUnmount(() => {
     </div>
 
     <div
+      v-if="workspaceFileContextMenu"
+      class="tab-context-menu"
+      data-testid="workspace-file-context-menu"
+      role="menu"
+      :style="{ left: `${workspaceFileContextMenu.x}px`, top: `${workspaceFileContextMenu.y}px` }"
+      @click.stop
+    >
+      <button type="button" role="menuitem" class="tab-context-menu__item" data-testid="workspace-file-open" @click="openSelectedWorkspaceFile">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path :d="icons.fileText" /></svg>
+        <span>打开</span>
+      </button>
+      <button type="button" role="menuitem" class="tab-context-menu__item" data-testid="workspace-file-rename" @click="openRenameWorkspaceFileDialog(workspaceFileContextMenu.path, workspaceFileContextMenu.name)">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path :d="icons.edit" /></svg>
+        <span>重命名</span>
+      </button>
+    </div>
+
+    <div
       v-if="tabGroupDialog"
       class="tab-group-modal-backdrop"
       data-testid="tab-group-dialog"
@@ -6636,12 +6699,15 @@ onBeforeUnmount(() => {
             <ul v-else class="file-tree-list">
               <FileTree
                 v-for="entry in visibleWorkspaceEntries"
-                :key="entry.path"
+                :key="`${entry.path}:${workspaceTreeRevision}`"
                 :root-path="workspacePath"
                 :entry="entry"
                 :active-path="currentFilePath() ?? undefined"
+                :selected-path="selectedWorkspacePath"
                 :filter="workspaceTreeFilter"
                 @open="openFilePath"
+                @select="selectedWorkspacePath = $event"
+                @context-menu="openWorkspaceContextMenu"
               />
             </ul>
             <p v-if="workspaceSearchSkipped" class="workspace-search-limit">已跳过无法读取或超过 2 MB 的文件</p>

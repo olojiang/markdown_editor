@@ -6,10 +6,15 @@ const props = defineProps<{
   rootPath: string;
   entry: DirectoryEntry;
   activePath?: string;
+  selectedPath?: string;
   depth?: number;
   filter: WorkspaceTreeFilter;
 }>();
-const emit = defineEmits<{ open: [path: string] }>();
+const emit = defineEmits<{
+  open: [path: string];
+  select: [path: string];
+  contextMenu: [payload: { path: string; name: string; x: number; y: number }];
+}>();
 const expanded = ref(false);
 const loaded = ref(false);
 const loading = ref(false);
@@ -53,12 +58,13 @@ async function toggleDirectory(): Promise<void> {
     <button
       v-else
       class="file-tree-row"
-      :class="{ active: activePath === entry.path }"
+      :class="{ active: activePath === entry.path, selected: selectedPath === entry.path }"
       :style="{ paddingLeft: `${30 + (depth ?? 0) * 14}px` }"
       type="button"
       :data-testid="`workspace-file-${entry.path}`"
       :title="`${entry.path}\n${entry.size === null ? '' : `${entry.size.toLocaleString()} B · `}${new Date(entry.modifiedAt).toLocaleString()}`"
-      @click="emit('open', entry.path)"
+      @click="emit('select', entry.path); emit('open', entry.path)"
+      @contextmenu.prevent="emit('select', entry.path); emit('contextMenu', { path: entry.path, name: entry.name, x: $event.clientX, y: $event.clientY })"
     >
       <svg class="file-tree-icon" aria-hidden="true" viewBox="0 0 16 16"><path d="M3 1.5h6l4 4v9H3z" /><path d="M9 1.5v4h4" /></svg>
       <span>{{ entry.name }}</span>
@@ -71,9 +77,12 @@ async function toggleDirectory(): Promise<void> {
         :root-path="rootPath"
         :entry="child"
         :active-path="activePath"
+        :selected-path="selectedPath"
         :depth="(depth ?? 0) + 1"
         :filter="filter"
         @open="emit('open', $event)"
+        @select="emit('select', $event)"
+        @context-menu="emit('contextMenu', $event)"
       />
       <li v-if="visibleChildren.length === 0" class="file-tree-empty" :style="{ paddingLeft: `${30 + (depth ?? 0) * 14}px` }">{{ children.length ? '没有匹配项' : '空文件夹' }}</li>
     </ul>

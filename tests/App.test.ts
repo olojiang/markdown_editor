@@ -3260,6 +3260,42 @@ describe('App', () => {
     expect(wrapper.get('[data-testid="editor"]').element).toHaveProperty('value', '# Title\n\n## Alpha\n\nhello alpha\n\n## Beta\n\nhello beta\n\n```mermaid\ngraph TD\nA-->B\n```');
   });
 
+  it('selects a workspace file on right-click and renames it from its context menu', async () => {
+    const listDirectory = vi.mocked(window.markdownBridge!.listDirectory!);
+    let renamed = false;
+    listDirectory.mockImplementation(async (_rootPath: string, directoryPath: string) => {
+      if (directoryPath === '/workspace/docs') return [];
+      return renamed
+        ? [{ name: 'renamed.md', path: '/workspace/renamed.md', isDirectory: false, size: 500, modifiedAt: 10 }]
+        : [
+            { name: 'docs', path: '/workspace/docs', isDirectory: true, size: null, modifiedAt: 30 },
+            { name: 'readme.md', path: '/workspace/readme.md', isDirectory: false, size: 500, modifiedAt: 10 },
+          ];
+    });
+    vi.mocked(window.markdownBridge!.renameMarkdownFile).mockImplementationOnce(async (_filePath, newName) => {
+      renamed = true;
+      return { ...openFile, path: `/workspace/${newName}`, name: newName };
+    });
+    const wrapper = mount(App);
+    await vi.dynamicImportSettled();
+    await wrapper.get('[data-testid="sidebar-files-tab"]').trigger('click');
+    await wrapper.get('[data-testid="choose-workspace-folder"]').trigger('click');
+
+    const file = wrapper.get('[data-testid="workspace-file-/workspace/readme.md"]');
+    await file.trigger('contextmenu', { clientX: 90, clientY: 70 });
+
+    expect(file.classes()).toContain('selected');
+    expect(wrapper.get('[data-testid="workspace-file-context-menu"]').isVisible()).toBe(true);
+    await wrapper.get('[data-testid="workspace-file-rename"]').trigger('click');
+    await wrapper.get('[data-testid="rename-file-input"]').setValue('renamed.md');
+    await wrapper.get('[data-testid="rename-file-form"]').trigger('submit');
+    await vi.dynamicImportSettled();
+
+    expect(window.markdownBridge!.renameMarkdownFile).toHaveBeenCalledWith('/workspace/readme.md', 'renamed.md');
+    expect(wrapper.find('[data-testid="workspace-file-/workspace/readme.md"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="workspace-file-/workspace/renamed.md"]').exists()).toBe(true);
+  });
+
   it('persists the selected workspace and file-tree view across app restarts', async () => {
     const firstRun = mount(App);
     await vi.dynamicImportSettled();

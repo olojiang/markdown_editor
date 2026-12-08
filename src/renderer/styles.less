@@ -646,7 +646,7 @@ select:disabled {
     display: flex;
     gap: 10px;
     justify-content: flex-start;
-    min-height: 36px;
+    min-height: 40px;
     padding: 0 9px;
     text-align: left;
     transition: background-color 150ms ease, color 150ms ease;
@@ -1328,6 +1328,10 @@ select:disabled {
     background: var(--accent-soft);
     color: var(--accent);
     font-weight: 600;
+  }
+
+  &.selected:not(.active) {
+    background: var(--surface-elevated);
   }
 
   span:first-of-type {
