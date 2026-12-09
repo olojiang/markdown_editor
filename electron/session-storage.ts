@@ -6,25 +6,42 @@ export const recentFilesHistoryMaxLines = 1000;
 
 export function missingOpenFilesFromHistory(historyPath: string, openFiles: string[]): string[] {
   try {
-    const lines = fs.readFileSync(historyPath, 'utf8').split('\n').filter(Boolean);
-    const current = new Set(openFiles);
-    for (const line of lines.reverse()) {
+    const snapshots = fs.readFileSync(historyPath, 'utf8').split('\n').filter(Boolean).flatMap((line) => {
       try {
-        const snapshot = JSON.parse(line) as { openFiles?: unknown };
-        if (!Array.isArray(snapshot.openFiles)
-          || !snapshot.openFiles.every((filePath) => typeof filePath === 'string')) continue;
-        return [...new Set(snapshot.openFiles as string[])].filter((filePath) => !current.has(filePath));
+        const snapshot = JSON.parse(line) as { changedAt?: number; processId?: number; openFiles?: unknown };
+        return Array.isArray(snapshot.openFiles)
+          && snapshot.openFiles.every((filePath) => typeof filePath === 'string')
+          ? [snapshot as { changedAt?: number; processId?: number; openFiles: string[] }]
+          : [];
       } catch {
-        // Ignore malformed rows and continue to the newest valid open-file snapshot.
+        return [];
       }
-    }
+    });
+    const current = new Set(openFiles);
+    const latest = snapshots.at(-1);
+    const previous = snapshots.at(-2);
+    const latestFiles = latest?.openFiles ?? [];
+    const shrankAfterRestart = Boolean(previous && latest
+      && previous.openFiles.length > latestFiles.length
+      && latestFiles.every((filePath) => previous.openFiles.includes(filePath))
+      && (latest.processId !== previous.processId
+        || (latest.processId === undefined && previous.processId === undefined
+          && typeof latest.changedAt === 'number' && typeof previous.changedAt === 'number'
+          && latest.changedAt - previous.changedAt <= 10_000)));
+    const targetFiles = shrankAfterRestart ? previous!.openFiles : latestFiles;
+    return [...new Set(targetFiles)].filter((filePath) => !current.has(filePath));
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
   }
   return [];
 }
 
-export function appendOpenFilesHistorySync(historyPath: string, openFiles: string[], changedAt = Date.now()): boolean {
+export function appendOpenFilesHistorySync(
+  historyPath: string,
+  openFiles: string[],
+  changedAt = Date.now(),
+  processId = process.pid,
+): boolean {
   let lines: string[] = [];
   try {
     const content = fs.readFileSync(historyPath, 'utf8');
@@ -47,7 +64,7 @@ export function appendOpenFilesHistorySync(historyPath: string, openFiles: strin
     lines = lines.slice(-Math.floor(recentFilesHistoryMaxLines / 2));
     fs.writeFileSync(historyPath, `${lines.join('\n')}\n`, 'utf8');
   }
-  fs.appendFileSync(historyPath, `${JSON.stringify({ changedAt, openFiles })}\n`, 'utf8');
+  fs.appendFileSync(historyPath, `${JSON.stringify({ changedAt, processId, openFiles })}\n`, 'utf8');
   return true;
 }
 

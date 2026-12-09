@@ -25,18 +25,18 @@ describe('session storage', () => {
     const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'markdown-editor-history-'));
     temporaryDirectories.push(directory);
     const historyPath = path.join(directory, 'recent-files-history.jsonl');
-    expect(appendOpenFilesHistorySync(historyPath, ['a.md'], 1)).toBe(true);
-    expect(appendOpenFilesHistorySync(historyPath, ['a.md'], 2)).toBe(false);
-    expect(appendOpenFilesHistorySync(historyPath, ['a.md', 'b.md'], 3)).toBe(true);
+    expect(appendOpenFilesHistorySync(historyPath, ['a.md'], 1, 7)).toBe(true);
+    expect(appendOpenFilesHistorySync(historyPath, ['a.md'], 2, 7)).toBe(false);
+    expect(appendOpenFilesHistorySync(historyPath, ['a.md', 'b.md'], 3, 7)).toBe(true);
     expect(fs.readFileSync(historyPath, 'utf8').trim().split('\n').map((line) => JSON.parse(line))).toEqual([
-      { changedAt: 1, openFiles: ['a.md'] },
-      { changedAt: 3, openFiles: ['a.md', 'b.md'] },
+      { changedAt: 1, processId: 7, openFiles: ['a.md'] },
+      { changedAt: 3, processId: 7, openFiles: ['a.md', 'b.md'] },
     ]);
     fs.writeFileSync(historyPath, `${'{"changedAt":0,"recentFiles":[]}\n'.repeat(1000)}`);
-    expect(appendOpenFilesHistorySync(historyPath, ['c.md'], 4)).toBe(true);
+    expect(appendOpenFilesHistorySync(historyPath, ['c.md'], 4, 7)).toBe(true);
     const lines = fs.readFileSync(historyPath, 'utf8').trim().split('\n');
     expect(lines).toHaveLength(501);
-    expect(JSON.parse(lines.at(-1)!)).toEqual({ changedAt: 4, openFiles: ['c.md'] });
+    expect(JSON.parse(lines.at(-1)!)).toEqual({ changedAt: 4, processId: 7, openFiles: ['c.md'] });
   });
 
   it('recovers missing startup tabs from the newest valid open-file snapshot', () => {
@@ -50,6 +50,23 @@ describe('session storage', () => {
     ].join('\n'));
     expect(missingOpenFilesFromHistory(historyPath, ['/a.md'])).toEqual(['/b.md']);
     expect(missingOpenFilesFromHistory(historyPath, ['/a.md', '/b.md'])).toEqual([]);
+  });
+
+  it('uses the previous tab set when a new process immediately shrinks the saved set', () => {
+    const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'markdown-editor-history-'));
+    temporaryDirectories.push(directory);
+    const historyPath = path.join(directory, 'recent-files-history.jsonl');
+    fs.writeFileSync(historyPath, [
+      JSON.stringify({ changedAt: 1000, processId: 10, openFiles: ['/a.md', '/b.md'] }),
+      JSON.stringify({ changedAt: 2000, processId: 11, openFiles: ['/b.md'] }),
+    ].join('\n'));
+
+    expect(missingOpenFilesFromHistory(historyPath, ['/b.md'])).toEqual(['/a.md']);
+    fs.writeFileSync(historyPath, [
+      JSON.stringify({ changedAt: 1000, processId: 10, openFiles: ['/a.md', '/b.md'] }),
+      JSON.stringify({ changedAt: 2000, processId: 10, openFiles: ['/b.md'] }),
+    ].join('\n'));
+    expect(missingOpenFilesFromHistory(historyPath, ['/b.md'])).toEqual([]);
   });
   it('recovers the newest valid backup only when the primary session is invalid', () => {
     expect(recoverableSessionBackupIndex(false, [false, true, true])).toBe(1);
