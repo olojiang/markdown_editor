@@ -301,15 +301,20 @@ describe('App', () => {
     await vi.dynamicImportSettled();
 
     const toggle = wrapper.find('[data-testid="toggle-auto-suggestions"]');
-    expect(toggle.classes()).toContain('active');
+    expect(toggle.classes()).not.toContain('active');
+
+    await wrapper.get('[data-testid="new-file"]').trigger('click');
+    await vi.dynamicImportSettled();
+
+    expect(wrapper.find('[data-testid="toggle-auto-suggestions"]').classes()).not.toContain('active');
 
     await toggle.trigger('click');
 
-    expect(toggle.classes()).not.toContain('active');
-    expect(wrapper.text()).toContain('编辑器自动提示已关闭');
+    expect(toggle.classes()).toContain('active');
+    expect(wrapper.text()).toContain('编辑器自动提示已开启');
     expect(window.markdownBridge?.saveSession).toHaveBeenCalledWith(
       expect.objectContaining({
-        editorPreferences: expect.objectContaining({ autoSuggestionsEnabled: false }),
+        editorPreferences: expect.objectContaining({ autoSuggestionsEnabled: true }),
       }),
     );
   });

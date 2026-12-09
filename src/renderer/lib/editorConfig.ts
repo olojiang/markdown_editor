@@ -29,7 +29,7 @@ export const defaultEditorConfigText = JSON.stringify({
 }, null, 2);
 
 export const defaultEditorPreferences: EditorPreferences = {
-  autoSuggestionsEnabled: true,
+  autoSuggestionsEnabled: false,
   vimEnabled: false,
   configText: defaultEditorConfigText,
   richTextPasteEnabled: false,
@@ -77,7 +77,7 @@ export function normalizeEditorPreferences(value: unknown): EditorPreferences {
 
   const candidate = value as Partial<EditorPreferences>;
   return {
-    autoSuggestionsEnabled: candidate.autoSuggestionsEnabled !== false,
+    autoSuggestionsEnabled: candidate.autoSuggestionsEnabled === true,
     vimEnabled: candidate.vimEnabled === true,
     configText: typeof candidate.configText === 'string' && candidate.configText.trim()
       ? candidate.configText
