@@ -894,12 +894,13 @@ function sessionForPersistence(session: MarkdownSession): { normalized: Markdown
   };
 }
 
-function sessionSnapshotText(session: MarkdownSession): { recentFiles: string[]; tabCount: number; text: string } {
+function sessionSnapshotText(session: MarkdownSession): { openFiles: string[]; recentFiles: string[]; tabCount: number; text: string } {
   const { normalized, recentFiles } = sessionForPersistence(session);
   logRecentFilesDiagnostics('save-session', session.recentFiles, recentFiles);
   return {
     recentFiles,
     tabCount: normalized.tabs.length,
+    openFiles: openFilePathsForHistory(normalized),
     text: JSON.stringify(normalized, null, 2),
   };
 }
@@ -908,6 +909,7 @@ function sessionSaveLogPayload(
   source: string,
   requestId: number,
   tabCount: number,
+  openFiles: string[],
   recentFiles: string[],
   backupPaths: string[],
 ): Record<string, unknown> {
@@ -915,6 +917,7 @@ function sessionSaveLogPayload(
     source,
     requestId,
     tabCount,
+    openFiles,
     recentFileCount: recentFiles.length,
     recentFiles,
     sessionPath: sessionFilePath(),
@@ -929,9 +932,9 @@ async function writeSessionSnapshot(
 ): Promise<void> {
   const targetPath = sessionFilePath();
   const tempPath = `${targetPath}.tmp.${process.pid}.${requestId}`;
-  const { recentFiles, tabCount, text } = sessionSnapshotText(session);
+  const { openFiles, recentFiles, tabCount, text } = sessionSnapshotText(session);
   await fs.mkdir(path.dirname(targetPath), { recursive: true });
-  mainLog('session.save.started', sessionSaveLogPayload('save-session', requestId, tabCount, recentFiles, []));
+  mainLog('session.save.started', sessionSaveLogPayload('save-session', requestId, tabCount, openFiles, recentFiles, []));
   await fs.writeFile(tempPath, text, 'utf8');
 
   if (generation !== sessionWriteGeneration) {
@@ -947,7 +950,7 @@ async function writeSessionSnapshot(
   try {
     const backupPaths = rotateSessionBackupsSync(targetPath, sessionBackupCount);
     fsSync.renameSync(tempPath, targetPath);
-    mainLog('session.save.committed', sessionSaveLogPayload('save-session', requestId, tabCount, recentFiles, backupPaths));
+    mainLog('session.save.committed', sessionSaveLogPayload('save-session', requestId, tabCount, openFiles, recentFiles, backupPaths));
   } catch (error) {
     await fs.rm(tempPath, { force: true });
     mainLog('session.save.failed', {
@@ -961,14 +964,14 @@ async function writeSessionSnapshot(
 function writeSessionSnapshotSync(session: MarkdownSession, requestId: number, source: string): void {
   const targetPath = sessionFilePath();
   const tempPath = `${targetPath}.tmp.${process.pid}.${requestId}`;
-  const { recentFiles, tabCount, text } = sessionSnapshotText(session);
+  const { openFiles, recentFiles, tabCount, text } = sessionSnapshotText(session);
   fsSync.mkdirSync(path.dirname(targetPath), { recursive: true });
-  mainLog('session.save.started', sessionSaveLogPayload(source, requestId, tabCount, recentFiles, []));
+  mainLog('session.save.started', sessionSaveLogPayload(source, requestId, tabCount, openFiles, recentFiles, []));
   fsSync.writeFileSync(tempPath, text, 'utf8');
   try {
     const backupPaths = rotateSessionBackupsSync(targetPath, sessionBackupCount);
     fsSync.renameSync(tempPath, targetPath);
-    mainLog('session.save.committed', sessionSaveLogPayload(source, requestId, tabCount, recentFiles, backupPaths));
+    mainLog('session.save.committed', sessionSaveLogPayload(source, requestId, tabCount, openFiles, recentFiles, backupPaths));
   } catch (error) {
     try {
       fsSync.unlinkSync(tempPath);

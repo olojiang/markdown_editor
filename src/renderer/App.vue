@@ -5923,9 +5923,19 @@ watch(headingTree, (nodes) => {
 
 async function restoreSessionTabs(): Promise<boolean> {
   if (!bridge || session.value.tabs.length === 0) {
+    debugLog('session.restore-startup.skipped', {
+      hasBridge: Boolean(bridge),
+      savedTabCount: session.value.tabs.length,
+      savedFilePaths: session.value.tabs.map((tab) => tab.filePath),
+    });
     return false;
   }
 
+  debugLog('session.restore-startup.started', {
+    savedTabCount: session.value.tabs.length,
+    savedFilePaths: session.value.tabs.map((tab) => tab.filePath),
+    activeTabId: session.value.activeTabId,
+  });
   const restoredTabs = (await Promise.all(session.value.tabs.map(async (tab) => {
     if (!tab.filePath) {
       const content = tab.content ?? '';
@@ -5974,6 +5984,13 @@ async function restoreSessionTabs(): Promise<boolean> {
     }
     return null;
   }))).filter((tab): tab is OpenTab => tab !== null);
+  debugLog('session.restore-startup.completed', {
+    restoredTabCount: restoredTabs.length,
+    restoredFilePaths: restoredTabs.map((tab) => tab.file.path),
+    failedFilePaths: session.value.tabs
+      .filter((tab) => tab.filePath && !restoredTabs.some((restored) => restored.file.path === tab.filePath))
+      .map((tab) => tab.filePath),
+  });
 
   if (restoredTabs.length === 0) {
     return false;
