@@ -189,6 +189,7 @@ interface CloudImageUploadResult {
 }
 
 interface MarkdownBridge {
+  openRecentFilesHistory?(): Promise<void>;
   openMarkdownFile(): Promise<MarkdownFile | null>;
   chooseDirectory?(): Promise<string | null>;
   listDirectory?(rootPath: string, directoryPath: string, contentQuery?: string): Promise<DirectoryEntry[]>;

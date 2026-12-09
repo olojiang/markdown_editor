@@ -290,6 +290,7 @@ const icons = {
   open: 'M3 7h5l2 2h11v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z M3 7V5a2 2 0 0 1 2-2h4l2 2h4',
   plus: 'M12 5v14 M5 12h14',
   refresh: 'M21 12a9 9 0 0 1-15 6.7L3 16 M3 21v-5h5 M3 12a9 9 0 0 1 15-6.7L21 8 M21 3v5h-5',
+  history: 'M3 12a9 9 0 1 0 2.64-6.36L3 8 M3 3v5h5 M12 7v5l3 2',
   replace: 'M3 7h11 M10 3l4 4-4 4 M21 17H10 M14 13l-4 4 4 4',
   save: 'M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z M17 21v-8H7v8 M7 3v5h8',
   search: 'M21 21l-4.35-4.35 M10.5 18a7.5 7.5 0 1 1 0-15 7.5 7.5 0 0 1 0 15z',
@@ -6180,6 +6181,16 @@ onBeforeUnmount(() => {
           @click="openFile"
         >
           <svg aria-hidden="true" viewBox="0 0 24 24"><path :d="icons.open" /></svg>
+        </button>
+        <button
+          data-testid="open-recent-files-history"
+          class="icon-button"
+          type="button"
+          aria-label="打开最近文件变更历史"
+          title="打开最近文件变更历史（最多 1000 条）"
+          @click="bridge?.openRecentFilesHistory?.()"
+        >
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path :d="icons.history" /></svg>
         </button>
         <div class="recent-files-menu" :class="{ 'is-open': recentFilesOpen }">
           <button

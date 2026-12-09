@@ -8,6 +8,7 @@ import {
   sessionBackupPath,
   sessionShutdownWasCleanSync,
   writeSessionShutdownStatusSync,
+  appendRecentFilesHistorySync,
 } from '../electron/session-storage';
 
 const temporaryDirectories: string[] = [];
@@ -19,6 +20,22 @@ afterEach(() => {
 });
 
 describe('session storage', () => {
+  it('appends timestamped recent-file snapshots and stops at 1000 lines', () => {
+    const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'markdown-editor-history-'));
+    temporaryDirectories.push(directory);
+    const historyPath = path.join(directory, 'recent-files-history.jsonl');
+    expect(appendRecentFilesHistorySync(historyPath, ['a.md'], 1)).toBe(true);
+    expect(appendRecentFilesHistorySync(historyPath, ['a.md', 'b.md'], 2)).toBe(true);
+    expect(fs.readFileSync(historyPath, 'utf8').trim().split('\n').map((line) => JSON.parse(line))).toEqual([
+      { changedAt: 1, recentFiles: ['a.md'] },
+      { changedAt: 2, recentFiles: ['a.md', 'b.md'] },
+    ]);
+    fs.writeFileSync(historyPath, `${'{"changedAt":0,"recentFiles":[]}\n'.repeat(1000)}`);
+    expect(appendRecentFilesHistorySync(historyPath, ['c.md'], 3)).toBe(true);
+    const lines = fs.readFileSync(historyPath, 'utf8').trim().split('\n');
+    expect(lines).toHaveLength(501);
+    expect(JSON.parse(lines.at(-1)!)).toEqual({ changedAt: 3, recentFiles: ['c.md'] });
+  });
   it('recovers the newest valid backup only when the primary session is invalid', () => {
     expect(recoverableSessionBackupIndex(false, [false, true, true])).toBe(1);
     expect(recoverableSessionBackupIndex(false, [true, true, false])).toBe(0);

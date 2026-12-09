@@ -2,6 +2,24 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 export const sessionBackupCount = 3;
+export const recentFilesHistoryMaxLines = 1000;
+
+export function appendRecentFilesHistorySync(historyPath: string, recentFiles: string[], changedAt = Date.now()): boolean {
+  let lines: string[] = [];
+  try {
+    const content = fs.readFileSync(historyPath, 'utf8');
+    lines = content.split('\n').filter(Boolean);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+  }
+  fs.mkdirSync(path.dirname(historyPath), { recursive: true });
+  if (lines.length >= recentFilesHistoryMaxLines) {
+    lines = lines.slice(-Math.floor(recentFilesHistoryMaxLines / 2));
+    fs.writeFileSync(historyPath, `${lines.join('\n')}\n`, 'utf8');
+  }
+  fs.appendFileSync(historyPath, `${JSON.stringify({ changedAt, recentFiles })}\n`, 'utf8');
+  return true;
+}
 
 export function recoverableSessionBackupIndex(
   primarySessionIsValid: boolean,

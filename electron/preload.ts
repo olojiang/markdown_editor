@@ -130,6 +130,7 @@ contextBridge.exposeInMainWorld('markdownBridge', {
     return `markdown-asset://local/?path=${encodeURIComponent(absolutePath)}`;
   },
   getSession: () => ipcRenderer.invoke('session:get'),
+  openRecentFilesHistory: () => ipcRenderer.invoke('session:open-recent-files-history'),
   saveSession: (session: {
     filePath: string | null;
     tabs: {

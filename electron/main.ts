@@ -14,6 +14,7 @@ import {
   type TextEncoding,
 } from './text-encoding';
 import {
+  appendRecentFilesHistorySync,
   recoverableSessionBackupIndex,
   rotateSessionBackupsSync,
   sessionBackupCount,
@@ -701,6 +702,10 @@ function sessionFilePath(): string {
   return path.join(app.getPath('userData'), 'markdown-session.json');
 }
 
+function recentFilesHistoryPath(): string {
+  return path.join(app.getPath('userData'), 'recent-files-history.jsonl');
+}
+
 function sessionShutdownMarkerPath(): string {
   return path.join(app.getPath('userData'), 'markdown-session-shutdown');
 }
@@ -822,11 +827,13 @@ async function saveSession(session: MarkdownSession): Promise<void> {
   );
   sessionWriteQueue = write.catch(() => undefined);
   await write;
+  appendRecentFilesHistorySync(recentFilesHistoryPath(), sessionForPersistence(session).recentFiles);
 }
 
 function saveSessionSync(session: MarkdownSession): void {
   sessionWriteGeneration += 1;
   writeSessionSnapshotSync(session, ++sessionSaveSequence, 'save-session-sync');
+  appendRecentFilesHistorySync(recentFilesHistoryPath(), sessionForPersistence(session).recentFiles);
 }
 
 function sessionForPersistence(session: MarkdownSession): { normalized: MarkdownSession; recentFiles: string[] } {
@@ -2100,6 +2107,11 @@ ipcMain.handle('asset:delete', async (_event, markdownPath: string, relativePath
 });
 
 ipcMain.handle('session:get', readSession);
+ipcMain.handle('session:open-recent-files-history', async () => {
+  const historyPath = recentFilesHistoryPath();
+  if (!fsSync.existsSync(historyPath)) fsSync.writeFileSync(historyPath, '', 'utf8');
+  await shell.openPath(historyPath);
+});
 ipcMain.handle('session:save', async (_event, session: MarkdownSession) => {
   await saveSession(session);
 });
