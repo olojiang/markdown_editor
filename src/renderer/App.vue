@@ -5921,22 +5921,23 @@ watch(headingTree, (nodes) => {
   }
 });
 
-async function restoreSessionTabs(): Promise<boolean> {
-  if (!bridge || session.value.tabs.length === 0) {
+async function restoreSessionTabs(startupSession: MarkdownSession): Promise<boolean> {
+  const savedTabs = startupSession.tabs;
+  if (!bridge || savedTabs.length === 0) {
     debugLog('session.restore-startup.skipped', {
       hasBridge: Boolean(bridge),
-      savedTabCount: session.value.tabs.length,
-      savedFilePaths: session.value.tabs.map((tab) => tab.filePath),
+      savedTabCount: savedTabs.length,
+      savedFilePaths: savedTabs.map((tab) => tab.filePath),
     });
     return false;
   }
 
   debugLog('session.restore-startup.started', {
-    savedTabCount: session.value.tabs.length,
-    savedFilePaths: session.value.tabs.map((tab) => tab.filePath),
-    activeTabId: session.value.activeTabId,
+    savedTabCount: savedTabs.length,
+    savedFilePaths: savedTabs.map((tab) => tab.filePath),
+    activeTabId: startupSession.activeTabId,
   });
-  const restoredTabs = (await Promise.all(session.value.tabs.map(async (tab) => {
+  const restoredTabs = (await Promise.all(savedTabs.map(async (tab) => {
     if (!tab.filePath) {
       const content = tab.content ?? '';
       return {
@@ -5987,7 +5988,7 @@ async function restoreSessionTabs(): Promise<boolean> {
   debugLog('session.restore-startup.completed', {
     restoredTabCount: restoredTabs.length,
     restoredFilePaths: restoredTabs.map((tab) => tab.file.path),
-    failedFilePaths: session.value.tabs
+    failedFilePaths: savedTabs
       .filter((tab) => tab.filePath && !restoredTabs.some((restored) => restored.file.path === tab.filePath))
       .map((tab) => tab.filePath),
   });
@@ -5997,7 +5998,7 @@ async function restoreSessionTabs(): Promise<boolean> {
   }
 
   openTabs.value = restoredTabs;
-  const desired = session.value.tabs.find((tab) => tab.id === session.value.activeTabId);
+  const desired = savedTabs.find((tab) => tab.id === startupSession.activeTabId);
   const active = restoredTabs.find((tab) => tab.id === desired?.id)
     ?? restoredTabs.find((tab) => tab.file.path === desired?.filePath)
     ?? restoredTabs[0];
@@ -6009,13 +6010,13 @@ async function restoreSessionTabs(): Promise<boolean> {
   source.value = active.source;
   lastSavedContent.value = active.lastSavedContent;
   isPreviewFullscreen.value = hasPreviewPane.value && active.previewFullscreen;
-  const unavailableTabs = session.value.tabs.filter((savedTab) => savedTab.filePath
+  const unavailableTabs = savedTabs.filter((savedTab) => savedTab.filePath
     && !restoredTabs.some((tab) => tab.id === savedTab.id || tab.file.path === savedTab.filePath));
   sessionRestorePendingTabs = unavailableTabs;
   status.value = unavailableTabs.length
     ? `${active.file.path ?? active.file.name}（${unavailableTabs.length} 个标签暂不可读取，已保留恢复记录）`
     : active.file.path ?? '未保存的新文档';
-  const restoredSessionTabs = session.value.tabs.map((savedTab) => {
+  const restoredSessionTabs = savedTabs.map((savedTab) => {
     const tab = restoredTabs.find((restored) => restored.id === savedTab.id
       || (savedTab.filePath && restored.file.path === savedTab.filePath));
     if (!tab) {
@@ -6061,7 +6062,17 @@ onMounted(async () => {
   isRestoringStartup = true;
   await loadWorkspaceEntries();
   const savedSession = await bridge?.getSession();
-  session.value = normalizeSession(savedSession as Partial<MarkdownSession> | null | undefined);
+  debugLog('session.startup.session-received', {
+    hasSession: Boolean(savedSession),
+    rawTabCount: Array.isArray(savedSession?.tabs) ? savedSession.tabs.length : null,
+    rawFilePaths: Array.isArray(savedSession?.tabs) ? savedSession.tabs.map((tab) => tab.filePath) : [],
+  });
+  const startupSession = normalizeSession(savedSession as Partial<MarkdownSession> | null | undefined);
+  session.value = startupSession;
+  debugLog('session.startup.session-normalized', {
+    normalizedTabCount: session.value.tabs.length,
+    normalizedFilePaths: session.value.tabs.map((tab) => tab.filePath),
+  });
   removeExternalOpenListener = bridge?.onExternalMarkdownFile(queueMarkdownOpenRequest);
   removeMarkdownFileChangedListener = bridge?.onMarkdownFileChanged(onMarkdownFileChanged);
   removeToggleEditorShortcutListener = bridge?.onToggleEditorShortcut(toggleEditor);
@@ -6072,7 +6083,7 @@ onMounted(async () => {
     queuedOpenRequests.push(launchRequest);
   }
 
-  const restored = await restoreSessionTabs();
+  const restored = await restoreSessionTabs(startupSession);
   if (!restored && queuedOpenRequests.length === 0) {
     const file = await bridge?.readLastMarkdownFile();
     if (file) {

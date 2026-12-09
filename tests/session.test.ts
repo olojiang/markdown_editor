@@ -37,6 +37,24 @@ describe('session helpers', () => {
     expect(mergeSession(normalized, { tabs: [] }).tabGroups).toEqual([]);
   });
 
+  it('keeps every saved document tab in the immutable startup restore snapshot', () => {
+    const firstPath = '/docs/first.md';
+    const secondPath = '/docs/second.md';
+    const startupSession = normalizeSession({
+      ...createDefaultSession(),
+      tabs: [firstPath, secondPath].map((filePath) => ({
+        id: `file:${filePath}`, filePath, name: filePath.split('/').at(-1)!, scrollTop: 0,
+        editorScrollTop: 0, previewScrollTop: 0, tocScrollTop: 0,
+        cursorPosition: { lineNumber: 1, column: 1 }, activeHeadingId: '', collapsedHeadingIds: [],
+        editorVisible: false, previewHidden: false, previewFullscreen: false,
+      })),
+      activeTabId: `file:${secondPath}`,
+    });
+
+    expect(startupSession.tabs.map((tab) => tab.filePath)).toEqual([firstPath, secondPath]);
+    expect(startupSession.activeTabId).toBe(`file:${secondPath}`);
+  });
+
   it('moves saved session references to a renamed file without changing unrelated entries', () => {
     const oldPath = '/docs/readme.md';
     const nextPath = '/docs/guide.md';

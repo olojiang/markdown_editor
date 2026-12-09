@@ -817,7 +817,15 @@ async function readSession(): Promise<MarkdownSession> {
   }
 
   session = await readLegacySessionFallback(session);
-  return recoverMissingOpenFilesFromHistory(session);
+  session = recoverMissingOpenFilesFromHistory(session);
+  mainLog('session.read.completed', {
+    sessionPath: sessionFilePath(),
+    primarySessionIsValid,
+    tabCount: session.tabs.length,
+    openFiles: openFilePathsForHistory(session),
+    activeTabId: session.activeTabId,
+  });
+  return session;
 }
 
 function recoverMissingOpenFilesFromHistory(session: MarkdownSession): MarkdownSession {
@@ -2142,7 +2150,15 @@ ipcMain.handle('asset:delete', async (_event, markdownPath: string, relativePath
   return listImageAssets(markdownPath);
 });
 
-ipcMain.handle('session:get', readSession);
+ipcMain.handle('session:get', async (event) => {
+  const session = await readSession();
+  mainLog('session.get.responded', {
+    senderId: event.sender.id,
+    tabCount: session.tabs.length,
+    openFiles: openFilePathsForHistory(session),
+  });
+  return session;
+});
 ipcMain.handle('session:open-recent-files-history', async () => {
   const historyPath = recentFilesHistoryPath();
   if (!fsSync.existsSync(historyPath)) fsSync.writeFileSync(historyPath, '', 'utf8');
