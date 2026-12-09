@@ -8,7 +8,8 @@ import {
   sessionBackupPath,
   sessionShutdownWasCleanSync,
   writeSessionShutdownStatusSync,
-  appendRecentFilesHistorySync,
+  appendOpenFilesHistorySync,
+  missingOpenFilesFromHistory,
 } from '../electron/session-storage';
 
 const temporaryDirectories: string[] = [];
@@ -20,21 +21,35 @@ afterEach(() => {
 });
 
 describe('session storage', () => {
-  it('appends timestamped recent-file snapshots and stops at 1000 lines', () => {
+  it('records changed open-file snapshots only and rotates old rows at 1000 lines', () => {
     const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'markdown-editor-history-'));
     temporaryDirectories.push(directory);
     const historyPath = path.join(directory, 'recent-files-history.jsonl');
-    expect(appendRecentFilesHistorySync(historyPath, ['a.md'], 1)).toBe(true);
-    expect(appendRecentFilesHistorySync(historyPath, ['a.md', 'b.md'], 2)).toBe(true);
+    expect(appendOpenFilesHistorySync(historyPath, ['a.md'], 1)).toBe(true);
+    expect(appendOpenFilesHistorySync(historyPath, ['a.md'], 2)).toBe(false);
+    expect(appendOpenFilesHistorySync(historyPath, ['a.md', 'b.md'], 3)).toBe(true);
     expect(fs.readFileSync(historyPath, 'utf8').trim().split('\n').map((line) => JSON.parse(line))).toEqual([
-      { changedAt: 1, recentFiles: ['a.md'] },
-      { changedAt: 2, recentFiles: ['a.md', 'b.md'] },
+      { changedAt: 1, openFiles: ['a.md'] },
+      { changedAt: 3, openFiles: ['a.md', 'b.md'] },
     ]);
     fs.writeFileSync(historyPath, `${'{"changedAt":0,"recentFiles":[]}\n'.repeat(1000)}`);
-    expect(appendRecentFilesHistorySync(historyPath, ['c.md'], 3)).toBe(true);
+    expect(appendOpenFilesHistorySync(historyPath, ['c.md'], 4)).toBe(true);
     const lines = fs.readFileSync(historyPath, 'utf8').trim().split('\n');
     expect(lines).toHaveLength(501);
-    expect(JSON.parse(lines.at(-1)!)).toEqual({ changedAt: 3, recentFiles: ['c.md'] });
+    expect(JSON.parse(lines.at(-1)!)).toEqual({ changedAt: 4, openFiles: ['c.md'] });
+  });
+
+  it('recovers missing startup tabs from the newest valid open-file snapshot', () => {
+    const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'markdown-editor-history-'));
+    temporaryDirectories.push(directory);
+    const historyPath = path.join(directory, 'recent-files-history.jsonl');
+    fs.writeFileSync(historyPath, [
+      JSON.stringify({ changedAt: 1, recentFiles: ['/old.md', '/recent.md'] }),
+      JSON.stringify({ changedAt: 2, openFiles: ['/a.md', '/b.md', '/a.md'] }),
+      '{invalid row',
+    ].join('\n'));
+    expect(missingOpenFilesFromHistory(historyPath, ['/a.md'])).toEqual(['/b.md']);
+    expect(missingOpenFilesFromHistory(historyPath, ['/a.md', '/b.md'])).toEqual([]);
   });
   it('recovers the newest valid backup only when the primary session is invalid', () => {
     expect(recoverableSessionBackupIndex(false, [false, true, true])).toBe(1);

@@ -14,7 +14,8 @@ import {
   type TextEncoding,
 } from './text-encoding';
 import {
-  appendRecentFilesHistorySync,
+  appendOpenFilesHistorySync,
+  missingOpenFilesFromHistory,
   recoverableSessionBackupIndex,
   rotateSessionBackupsSync,
   sessionBackupCount,
@@ -815,7 +816,33 @@ async function readSession(): Promise<MarkdownSession> {
     }
   }
 
-  return readLegacySessionFallback(session);
+  session = await readLegacySessionFallback(session);
+  return recoverMissingOpenFilesFromHistory(session);
+}
+
+function recoverMissingOpenFilesFromHistory(session: MarkdownSession): MarkdownSession {
+  const missingPaths = missingOpenFilesFromHistory(recentFilesHistoryPath(), openFilePathsForHistory(session));
+  if (missingPaths.length === 0) return session;
+  const recoveredTabs = missingPaths.map((filePath) => ({
+    id: tabIdForPath(filePath),
+    filePath,
+    name: path.basename(filePath),
+    scrollTop: 0,
+    editorScrollTop: 0,
+    previewScrollTop: 0,
+    tocScrollTop: 0,
+  }));
+  const tabs = normalizeSessionTabs([...session.tabs, ...recoveredTabs]);
+  mainLog('session.open-files-history.recovered', {
+    restoredTabCount: recoveredTabs.length,
+    restoredFilePaths: missingPaths,
+  });
+  return {
+    ...session,
+    tabs,
+    recentFiles: normalizeRecentFiles([...missingPaths, ...session.recentFiles]),
+    activeTabId: session.activeTabId ?? tabs[0]?.id ?? null,
+  };
 }
 
 async function saveSession(session: MarkdownSession): Promise<void> {
@@ -827,13 +854,19 @@ async function saveSession(session: MarkdownSession): Promise<void> {
   );
   sessionWriteQueue = write.catch(() => undefined);
   await write;
-  appendRecentFilesHistorySync(recentFilesHistoryPath(), sessionForPersistence(session).recentFiles);
+  appendOpenFilesHistorySync(recentFilesHistoryPath(), openFilePathsForHistory(session));
 }
 
 function saveSessionSync(session: MarkdownSession): void {
   sessionWriteGeneration += 1;
   writeSessionSnapshotSync(session, ++sessionSaveSequence, 'save-session-sync');
-  appendRecentFilesHistorySync(recentFilesHistoryPath(), sessionForPersistence(session).recentFiles);
+  appendOpenFilesHistorySync(recentFilesHistoryPath(), openFilePathsForHistory(session));
+}
+
+function openFilePathsForHistory(session: MarkdownSession): string[] {
+  return [...new Set(session.tabs
+    .map((tab) => typeof tab.filePath === 'string' ? normalizeRecentFilePath(tab.filePath) : null)
+    .filter((filePath): filePath is string => Boolean(filePath)))];
 }
 
 function sessionForPersistence(session: MarkdownSession): { normalized: MarkdownSession; recentFiles: string[] } {
