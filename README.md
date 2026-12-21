@@ -31,6 +31,7 @@ A desktop Markdown document reader/editor built with Electron + Vue 3 + TypeScri
 ### Multi-Tab Editing
 
 - Drag-and-drop tab reordering.
+- Compact tab sizing: tabs shrink down to a readable minimum before scrolling, and overflowed tab bars hide the native scrollbar behind left/right scroll buttons, an all-tabs menu, and mouse-wheel horizontal scrolling; the active tab is revealed automatically.
 - Tab context menu: close, duplicate, copy path, copy content, reveal in folder.
 - Switch tabs with `Cmd/Ctrl+1` through `Cmd/Ctrl+9`.
 - Per-tab view state: editor visibility, preview visibility, fullscreen, editor width, and scroll positions are all independent per tab.

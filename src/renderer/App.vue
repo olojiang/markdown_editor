@@ -50,6 +50,14 @@ import {
   toggleTabGroup,
   type TabGroup,
 } from '@/renderer/lib/tab-groups';
+import {
+  computeTabOverflowState,
+  nextTabScrollLeft,
+  NO_TAB_OVERFLOW,
+  sameTabOverflowState,
+  tabScrollLeftForWheel,
+  type TabOverflowState,
+} from '@/renderer/lib/tab-overflow';
 import { loadWorkspacePreferences, saveWorkspacePreferences } from '@/renderer/lib/workspace-preferences';
 import {
   filterWorkspaceEntries,
@@ -268,6 +276,7 @@ const icons = {
   close: 'M18 6 6 18 M6 6l12 12',
   chevronDown: 'm6 9 6 6 6-6',
   chevronUp: 'm18 15-6-6-6 6',
+  chevronLeft: 'm15 18-6-6 6-6',
   chevronRight: 'm9 18 6-6-6-6',
   code: 'm16 18 6-6-6-6 M8 6l-6 6 6 6',
   columns: 'M3 5h18 M3 12h18 M3 19h18 M8 5v14 M16 5v14',
@@ -394,6 +403,9 @@ const htmlPreviewSrc = ref('');
 const recentFilesOpen = ref(false);
 const isTocPanelCollapsed = ref(false);
 const draggedTabId = ref<string | null>(null);
+const tabTrack = ref<HTMLElement | null>(null);
+const tabOverflow = ref<TabOverflowState>({ ...NO_TAB_OVERFLOW });
+const allTabsMenuOpen = ref(false);
 const tabGroups = computed(() => session.value.tabGroups);
 const tabBarItems = computed<TabBarItem[]>(() => {
   const groupsByTab = new Map(tabGroups.value.flatMap((group) => group.tabIds.map((id) => [id, group] as const)));
@@ -2853,8 +2865,82 @@ function finishTabDrag(): void {
   draggedTabId.value = null;
 }
 
+function updateTabOverflow(): void {
+  const el = tabTrack.value;
+  const next = el
+    ? computeTabOverflowState({ clientWidth: el.clientWidth, scrollLeft: el.scrollLeft, scrollWidth: el.scrollWidth })
+    : { ...NO_TAB_OVERFLOW };
+  if (sameTabOverflowState(tabOverflow.value, next)) {
+    return;
+  }
+  tabOverflow.value = next;
+  if (!next.hasOverflow) {
+    allTabsMenuOpen.value = false;
+  }
+}
+
+function revealActiveTab(): void {
+  tabTrack.value
+    ?.querySelector<HTMLElement>('.tab-button.active')
+    ?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+}
+
+function scrollTabs(direction: -1 | 1): void {
+  const el = tabTrack.value;
+  if (!el) {
+    return;
+  }
+  el.scrollLeft = nextTabScrollLeft(el.scrollLeft, el.clientWidth, el.scrollWidth, direction);
+  updateTabOverflow();
+}
+
+function onTabbarWheel(event: WheelEvent): void {
+  const el = tabTrack.value;
+  if (!el) {
+    return;
+  }
+  const next = tabScrollLeftForWheel(el.scrollLeft, el.clientWidth, el.scrollWidth, event.deltaX, event.deltaY);
+  if (next === el.scrollLeft) {
+    return;
+  }
+  event.preventDefault();
+  el.scrollLeft = next;
+  updateTabOverflow();
+}
+
+function toggleAllTabsMenu(): void {
+  allTabsMenuOpen.value = !allTabsMenuOpen.value;
+}
+
+function selectTabFromOverflow(tabId: string): void {
+  allTabsMenuOpen.value = false;
+  activateTab(tabId);
+}
+
+watch(tabTrack, (el, _previous, onCleanup) => {
+  if (!el) {
+    tabOverflow.value = { ...NO_TAB_OVERFLOW };
+    allTabsMenuOpen.value = false;
+    return;
+  }
+  updateTabOverflow();
+  if (typeof ResizeObserver === 'function') {
+    const observer = new ResizeObserver(updateTabOverflow);
+    observer.observe(el);
+    onCleanup(() => observer.disconnect());
+  }
+}, { flush: 'post' });
+
+watch([tabBarItems, activeTabId], () => {
+  updateTabOverflow();
+  if (tabOverflow.value.hasOverflow) {
+    revealActiveTab();
+  }
+}, { flush: 'post' });
+
 function openTabContextMenu(tabId: string, event: MouseEvent): void {
   event.preventDefault();
+  allTabsMenuOpen.value = false;
   activateTab(tabId);
   tabContextMenu.value = {
     tabId,
@@ -2975,6 +3061,9 @@ function closeTabContextMenu(): void {
 function closeFloatingMenus(event?: MouseEvent): void {
   closeTabContextMenu();
   workspaceFileContextMenu.value = null;
+  if (!(event?.target instanceof HTMLElement && event.target.closest('.tabbar-overflow-menu'))) {
+    allTabsMenuOpen.value = false;
+  }
   if (event?.target instanceof HTMLElement && event.target.closest('.recent-files-menu')) {
     return;
   }
@@ -5088,6 +5177,11 @@ function executeAppMenuCommand(command: AppMenuCommand): void {
 }
 
 function onKeyDown(event: KeyboardEvent): void {
+  if (event.key === 'Escape' && allTabsMenuOpen.value) {
+    allTabsMenuOpen.value = false;
+    event.preventDefault();
+    return;
+  }
   if (event.key === 'Escape' && renameFileDialog.value) {
     closeRenameFileDialog();
     event.preventDefault();
@@ -6401,40 +6495,112 @@ onBeforeUnmount(() => {
       </div>
     </header>
 
-    <nav class="tabbar" aria-label="打开的文件">
-      <div
-        v-for="item in tabBarItems"
-        :key="item.type === 'group' ? item.group.id : item.tab.id"
-        v-bind="item.type === 'group' ? { class: 'tab-group', role: 'button', tabindex: 0, 'aria-label': `${item.group.name} 分组，${item.group.tabIds.length} 个标签`, 'aria-expanded': !item.group.collapsed, 'data-testid': `tab-group-${item.group.id}` } : { class: 'tab-button', role: 'button', tabindex: 0, 'data-testid': `tab-${item.tab.file.name}`, 'data-tab-id': item.tab.id, draggable: 'true', title: tabTitle(item.tab, item.index) }"
-        :class="item.type === 'group' ? { collapsed: item.group.collapsed } : { active: item.tab.id === activeTabId, dirty: item.tab.source !== item.tab.lastSavedContent, grouped: tabGroups.some((group) => group.tabIds.includes(item.tab.id)) }"
-        @click="item.type === 'group' ? toggleGroup(item.group.id) : activateTab(item.tab.id)"
-        @contextmenu="item.type === 'tab' && openTabContextMenu(item.tab.id, $event)"
-        @dragstart="item.type === 'tab' && startTabDrag(item.tab.id, $event)"
-        @dragover.prevent
-        @drop.stop.prevent="item.type === 'group' ? dropTabIntoGroup(item.group.id, $event) : dropTabOn(item.tab.id, $event)"
-        @dragend="finishTabDrag"
-        @keydown.enter.prevent="item.type === 'group' ? toggleGroup(item.group.id) : activateTab(item.tab.id)"
-        @keydown.space.prevent="item.type === 'group' ? toggleGroup(item.group.id) : activateTab(item.tab.id)"
+    <nav
+      v-if="tabBarItems.length"
+      class="tabbar"
+      :class="{ 'has-overflow': tabOverflow.hasOverflow }"
+      aria-label="打开的文件"
+    >
+      <button
+        v-if="tabOverflow.hasOverflow"
+        class="icon-button tabbar-scroll-button"
+        data-testid="tab-scroll-left"
+        type="button"
+        aria-label="向左滚动标签页"
+        title="向左滚动标签页"
+        :disabled="!tabOverflow.canScrollLeft"
+        @click="scrollTabs(-1)"
       >
-        <template v-if="item.type === 'group'">
-          <svg aria-hidden="true" viewBox="0 0 24 24"><path :d="item.group.collapsed ? icons.chevronRight : icons.chevronDown" /></svg>
-          <span>{{ item.group.name }}</span>
-          <span class="tab-group__count">{{ item.group.tabIds.length }}</span>
-        </template>
-        <template v-else>
-          <span>{{ item.tab.file.name }}</span>
-          <span v-if="item.tab.source !== item.tab.lastSavedContent" class="dirty-dot" aria-label="有未保存更改" />
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path :d="icons.chevronLeft" /></svg>
+      </button>
+      <div
+        ref="tabTrack"
+        class="tabbar__track"
+        data-testid="tabbar-track"
+        @scroll="updateTabOverflow"
+        @wheel="onTabbarWheel"
+      >
+        <div
+          v-for="item in tabBarItems"
+          :key="item.type === 'group' ? item.group.id : item.tab.id"
+          v-bind="item.type === 'group' ? { class: 'tab-group', role: 'button', tabindex: 0, 'aria-label': `${item.group.name} 分组，${item.group.tabIds.length} 个标签`, 'aria-expanded': !item.group.collapsed, 'data-testid': `tab-group-${item.group.id}` } : { class: 'tab-button', role: 'button', tabindex: 0, 'data-testid': `tab-${item.tab.file.name}`, 'data-tab-id': item.tab.id, draggable: 'true', title: tabTitle(item.tab, item.index) }"
+          :class="item.type === 'group' ? { collapsed: item.group.collapsed } : { active: item.tab.id === activeTabId, dirty: item.tab.source !== item.tab.lastSavedContent, grouped: tabGroups.some((group) => group.tabIds.includes(item.tab.id)) }"
+          @click="item.type === 'group' ? toggleGroup(item.group.id) : activateTab(item.tab.id)"
+          @contextmenu="item.type === 'tab' && openTabContextMenu(item.tab.id, $event)"
+          @dragstart="item.type === 'tab' && startTabDrag(item.tab.id, $event)"
+          @dragover.prevent
+          @drop.stop.prevent="item.type === 'group' ? dropTabIntoGroup(item.group.id, $event) : dropTabOn(item.tab.id, $event)"
+          @dragend="finishTabDrag"
+          @keydown.enter.prevent="item.type === 'group' ? toggleGroup(item.group.id) : activateTab(item.tab.id)"
+          @keydown.space.prevent="item.type === 'group' ? toggleGroup(item.group.id) : activateTab(item.tab.id)"
+        >
+          <template v-if="item.type === 'group'">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path :d="item.group.collapsed ? icons.chevronRight : icons.chevronDown" /></svg>
+            <span>{{ item.group.name }}</span>
+            <span class="tab-group__count">{{ item.group.tabIds.length }}</span>
+          </template>
+          <template v-else>
+            <span>{{ item.tab.file.name }}</span>
+            <span v-if="item.tab.source !== item.tab.lastSavedContent" class="dirty-dot" aria-label="有未保存更改" />
+            <button
+              class="tab-close"
+              type="button"
+              :aria-label="`关闭 ${item.tab.file.name}`"
+              :title="`关闭 ${item.tab.file.name}`"
+              :data-testid="`close-tab-${item.tab.file.name}`"
+              @click="closeTab(item.tab.id, $event)"
+            >
+              <svg aria-hidden="true" viewBox="0 0 24 24"><path :d="icons.close" /></svg>
+            </button>
+          </template>
+        </div>
+      </div>
+      <button
+        v-if="tabOverflow.hasOverflow"
+        class="icon-button tabbar-scroll-button"
+        data-testid="tab-scroll-right"
+        type="button"
+        aria-label="向右滚动标签页"
+        title="向右滚动标签页"
+        :disabled="!tabOverflow.canScrollRight"
+        @click="scrollTabs(1)"
+      >
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path :d="icons.chevronRight" /></svg>
+      </button>
+      <div v-if="tabOverflow.hasOverflow" class="tabbar-overflow-menu">
+        <button
+          class="icon-button tabbar-scroll-button"
+          data-testid="tab-overflow-button"
+          type="button"
+          aria-label="所有标签页"
+          title="所有标签页"
+          :aria-expanded="allTabsMenuOpen"
+          @click.stop="toggleAllTabsMenu"
+        >
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path :d="icons.listUnordered" /></svg>
+        </button>
+        <div
+          v-if="allTabsMenuOpen"
+          class="tabbar-overflow-popover"
+          data-testid="tab-overflow-menu"
+          role="menu"
+          @click.stop
+        >
           <button
-            class="tab-close"
+            v-for="(tab, index) in openTabs"
+            :key="tab.id"
+            class="tabbar-overflow-item"
+            :class="{ active: tab.id === activeTabId }"
             type="button"
-            :aria-label="`关闭 ${item.tab.file.name}`"
-            :title="`关闭 ${item.tab.file.name}`"
-            :data-testid="`close-tab-${item.tab.file.name}`"
-            @click="closeTab(item.tab.id, $event)"
+            role="menuitem"
+            :data-testid="`overflow-tab-${tab.file.name}`"
+            :title="tabTitle(tab, index)"
+            @click="selectTabFromOverflow(tab.id)"
           >
-            ×
+            <span class="tabbar-overflow-item__name">{{ tab.file.name }}</span>
+            <span v-if="tab.source !== tab.lastSavedContent" class="dirty-dot" aria-label="有未保存更改" />
           </button>
-        </template>
+        </div>
       </div>
     </nav>
 

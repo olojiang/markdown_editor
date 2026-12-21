@@ -4699,4 +4699,101 @@ describe('App', () => {
     expect(editor.element.scrollTop).toBe(400);
     wrapper.unmount();
   });
+
+  it('shows tab overflow controls only after tabs exceed the track width', async () => {
+    const wrapper = mount(App);
+    await vi.dynamicImportSettled();
+
+    expect(wrapper.find('[data-testid="tab-scroll-left"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="tab-overflow-button"]').exists()).toBe(false);
+
+    const track = wrapper.get<HTMLElement>('[data-testid="tabbar-track"]').element;
+    Object.defineProperty(track, 'clientWidth', { configurable: true, value: 400 });
+    Object.defineProperty(track, 'scrollWidth', { configurable: true, value: 900 });
+    await wrapper.get('[data-testid="tabbar-track"]').trigger('scroll');
+
+    const left = wrapper.get('[data-testid="tab-scroll-left"]');
+    const right = wrapper.get('[data-testid="tab-scroll-right"]');
+    expect(left.find('svg').exists()).toBe(true);
+    expect(left.attributes('title')).toBeTruthy();
+    expect(left.attributes('disabled')).toBeDefined();
+    expect(right.attributes('disabled')).toBeUndefined();
+    expect(wrapper.find('[data-testid="tab-overflow-button"]').exists()).toBe(true);
+
+    await right.trigger('click');
+    expect(track.scrollLeft).toBe(280);
+    expect(wrapper.get('[data-testid="tab-scroll-left"]').attributes('disabled')).toBeUndefined();
+
+    await wrapper.get('[data-testid="tab-scroll-right"]').trigger('click');
+    expect(track.scrollLeft).toBe(500);
+    expect(wrapper.get('[data-testid="tab-scroll-right"]').attributes('disabled')).toBeDefined();
+
+    await wrapper.get('[data-testid="tab-scroll-left"]').trigger('click');
+    expect(track.scrollLeft).toBe(220);
+    wrapper.unmount();
+  });
+
+  it('scrolls the tab track with the mouse wheel when tabs overflow', async () => {
+    const wrapper = mount(App);
+    await vi.dynamicImportSettled();
+    const track = wrapper.get<HTMLElement>('[data-testid="tabbar-track"]').element;
+    Object.defineProperty(track, 'clientWidth', { configurable: true, value: 400 });
+    Object.defineProperty(track, 'scrollWidth', { configurable: true, value: 900 });
+    await wrapper.get('[data-testid="tabbar-track"]').trigger('scroll');
+
+    await wrapper.get('[data-testid="tabbar-track"]').trigger('wheel', { deltaX: 0, deltaY: 120 });
+    expect(track.scrollLeft).toBe(120);
+
+    await wrapper.get('[data-testid="tabbar-track"]').trigger('wheel', { deltaX: -200, deltaY: 10 });
+    expect(track.scrollLeft).toBe(0);
+    wrapper.unmount();
+  });
+
+  it('lists all open tabs in the overflow menu and switches tabs from it', async () => {
+    const wrapper = mount(App);
+    await vi.dynamicImportSettled();
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 't', metaKey: true }));
+    await vi.dynamicImportSettled();
+
+    const track = wrapper.get<HTMLElement>('[data-testid="tabbar-track"]').element;
+    Object.defineProperty(track, 'clientWidth', { configurable: true, value: 400 });
+    Object.defineProperty(track, 'scrollWidth', { configurable: true, value: 900 });
+    await wrapper.get('[data-testid="tabbar-track"]').trigger('scroll');
+
+    await wrapper.get('[data-testid="tab-overflow-button"]').trigger('click');
+    const menu = wrapper.get('[data-testid="tab-overflow-menu"]');
+    expect(menu.text()).toContain('readme.md');
+    expect(menu.text()).toContain('未命名-1.md');
+
+    await wrapper.get('[data-testid="overflow-tab-readme.md"]').trigger('click');
+    expect(wrapper.find('[data-testid="tab-overflow-menu"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="editor"]').element).toHaveProperty('value', openFile.content);
+
+    await wrapper.get('[data-testid="tab-overflow-button"]').trigger('click');
+    expect(wrapper.find('[data-testid="tab-overflow-menu"]').exists()).toBe(true);
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    await nextTick();
+    expect(wrapper.find('[data-testid="tab-overflow-menu"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('scrolls the active tab into view when switching tabs while overflowing', async () => {
+    const wrapper = mount(App);
+    await vi.dynamicImportSettled();
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 't', metaKey: true }));
+    await vi.dynamicImportSettled();
+
+    const track = wrapper.get<HTMLElement>('[data-testid="tabbar-track"]').element;
+    Object.defineProperty(track, 'clientWidth', { configurable: true, value: 400 });
+    Object.defineProperty(track, 'scrollWidth', { configurable: true, value: 900 });
+    await wrapper.get('[data-testid="tabbar-track"]').trigger('scroll');
+
+    const scrollIntoView = vi.mocked(Element.prototype.scrollIntoView);
+    scrollIntoView.mockClear();
+    await wrapper.get('[data-testid="tab-readme.md"]').trigger('click');
+    await nextTick();
+
+    expect(scrollIntoView).toHaveBeenCalledWith(expect.objectContaining({ inline: 'nearest' }));
+    wrapper.unmount();
+  });
 });

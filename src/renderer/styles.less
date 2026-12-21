@@ -506,13 +506,32 @@ select:disabled {
   display: flex;
   gap: 4px;
   min-width: 0;
-  overflow-x: auto;
-  padding: 6px 12px 0;
+  padding: 6px 10px 0 12px;
+}
 
-  &:empty {
-    border-bottom: 0;
-    padding: 0;
+.tabbar__track {
+  align-items: end;
+  display: flex;
+  flex: 1 1 auto;
+  gap: 4px;
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scroll-behavior: smooth;
+  scrollbar-width: none;
+
+  &::-webkit-scrollbar {
+    display: none;
   }
+
+  @media (prefers-reduced-motion: reduce) {
+    scroll-behavior: auto;
+  }
+}
+
+.tabbar.has-overflow {
+  gap: 2px;
+  padding-right: 6px;
 }
 
 .tab-button {
@@ -524,11 +543,12 @@ select:disabled {
   color: var(--text-muted);
   cursor: pointer;
   display: inline-flex;
-  gap: 8px;
+  flex: 0 1 auto;
+  gap: 6px;
   max-width: 220px;
   min-height: 34px;
-  min-width: 120px;
-  padding: 0 6px 0 12px;
+  min-width: 72px;
+  padding: 0 4px 0 10px;
 
   &.active {
     background: var(--surface);
@@ -542,10 +562,11 @@ select:disabled {
   &.grouped {
     border-top-color: var(--accent);
     border-radius: 0 0 0 0;
-    min-width: 105px;
+    min-width: 64px;
   }
 
   > span:first-child {
+    min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -613,17 +634,114 @@ select:disabled {
 }
 
 .tab-close {
-  border: 0;
+  align-items: center;
   background: transparent;
+  border: 0;
+  border-radius: 4px;
   color: inherit;
+  display: inline-flex;
   flex: 0 0 auto;
-  font-size: 18px;
-  height: 24px;
-  line-height: 1;
-  min-height: 24px;
-  min-width: 24px;
+  height: 22px;
+  justify-content: center;
+  min-height: 22px;
+  min-width: 22px;
   padding: 0;
-  width: 24px;
+  width: 22px;
+
+  svg {
+    fill: none;
+    height: 12px;
+    stroke: currentColor;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    stroke-width: 2;
+    width: 12px;
+  }
+
+  &:hover {
+    background: color-mix(in srgb, var(--accent) 16%, transparent);
+    color: var(--text);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+  }
+}
+
+.tabbar-scroll-button {
+  align-self: center;
+  border-radius: 6px;
+  color: var(--text-muted);
+  height: 28px;
+  min-height: 28px;
+  min-width: 28px;
+  width: 28px;
+
+  svg {
+    height: 16px;
+    width: 16px;
+  }
+
+  &:hover:not(:disabled) {
+    background: var(--surface);
+    color: var(--text);
+  }
+}
+
+.tabbar-overflow-menu {
+  align-self: center;
+  position: relative;
+}
+
+.tabbar-overflow-popover {
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  box-shadow: 0 18px 40px rgba(7, 17, 22, 0.18);
+  display: grid;
+  gap: 2px;
+  max-height: 320px;
+  max-width: 320px;
+  min-width: 220px;
+  overflow-y: auto;
+  padding: 6px;
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  z-index: 60;
+}
+
+.tabbar-overflow-item {
+  align-items: center;
+  background: transparent;
+  border: 0;
+  border-radius: 6px;
+  color: var(--text);
+  display: flex;
+  gap: 8px;
+  min-height: 32px;
+  padding: 0 10px;
+  text-align: left;
+  width: 100%;
+
+  &:hover,
+  &:focus-visible {
+    background: var(--surface-soft);
+  }
+
+  &.active {
+    background: var(--accent-soft);
+    color: var(--accent);
+  }
+}
+
+.tabbar-overflow-item__name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .tab-context-menu {
