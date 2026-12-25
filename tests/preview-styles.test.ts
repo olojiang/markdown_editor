@@ -45,4 +45,19 @@ describe('preview styles', () => {
     expect(previewStyles).toMatch(/cursor:\s*col-resize;/);
     expect(previewStyles).toMatch(/td[\s\S]*?overflow-wrap:\s*anywhere;/);
   });
+
+  it('scales fullscreen Mermaid diagrams to fill the modal viewport', () => {
+    const stylesSource = fs.readFileSync('src/renderer/styles.less', 'utf8');
+    const canvasStart = stylesSource.indexOf('.mermaid-modal-canvas {');
+    const canvasEnd = stylesSource.indexOf('.image-modal-canvas {', canvasStart);
+    const canvasStyles = stylesSource.slice(canvasStart, canvasEnd);
+
+    expect(canvasStyles).not.toContain('1120px');
+    expect(canvasStyles).toMatch(/height:\s*100%;/);
+    expect(canvasStyles).toMatch(/width:\s*100%;/);
+    expect(canvasStyles).toMatch(/svg\s*\{[\s\S]*height:\s*100%;/);
+    expect(canvasStyles).toMatch(/svg\s*\{[\s\S]*width:\s*100%;/);
+    expect(canvasStyles).toMatch(/max-width:\s*none\s*!important;/);
+    expect(canvasStyles).toMatch(/max-height:\s*none\s*!important;/);
+  });
 });

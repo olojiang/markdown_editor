@@ -4,6 +4,7 @@
 
 ### Changed
 
+- **Mermaid fullscreen fit**: enlarged Mermaid diagrams now scale to fill the available fullscreen viewport while preserving aspect ratio, instead of being capped at 1120px.
 - **Tab bar overflow handling**: tabs now shrink from 120px down to 72px (64px inside groups) before overflowing. When they still overflow, the native horizontal scrollbar is hidden and replaced with icon-only left/right scroll buttons, an all-tabs menu, wheel horizontal scrolling, and automatic scrolling of the active tab into view.
 - Tab close controls now use an SVG icon button with hover and focus states.
 
