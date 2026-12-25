@@ -42,6 +42,7 @@ import {
   shouldBlockActiveHeadingUpdate,
   tocScrollTarget,
 } from '@/renderer/lib/heading-scroll';
+import { clampContextMenuPosition } from '@/renderer/lib/context-menu';
 import { rendererLog } from '@/renderer/lib/logger';
 import {
   createTabGroup,
@@ -385,7 +386,9 @@ const selectedAssetPath = ref('');
 const imageUploadMode = ref<ImageUploadMode>(loadImageUploadMode());
 const cloudUploadDialog = ref<CloudUploadDialog | null>(null);
 const tabContextMenu = ref<TabContextMenu | null>(null);
+const tabContextMenuElement = ref<HTMLElement | null>(null);
 const workspaceFileContextMenu = ref<WorkspaceFileContextMenu | null>(null);
+const workspaceFileContextMenuElement = ref<HTMLElement | null>(null);
 const tabGroupDialog = ref<{ tabId: string; name: string } | null>(null);
 const tabGroupNameInput = ref<HTMLInputElement | null>(null);
 const renameFileDialog = ref<RenameFileDialog | null>(null);
@@ -2938,6 +2941,26 @@ watch([tabBarItems, activeTabId], () => {
   }
 }, { flush: 'post' });
 
+function fitContextMenuWithinViewport(
+  menu: { x: number; y: number } | null,
+  element: HTMLElement | null,
+): void {
+  if (!menu || !element) {
+    return;
+  }
+  const rect = element.getBoundingClientRect();
+  const position = clampContextMenuPosition({
+    x: menu.x,
+    y: menu.y,
+    menuWidth: rect.width,
+    menuHeight: rect.height,
+    viewportWidth: window.innerWidth,
+    viewportHeight: window.innerHeight,
+  });
+  menu.x = position.x;
+  menu.y = position.y;
+}
+
 function openTabContextMenu(tabId: string, event: MouseEvent): void {
   event.preventDefault();
   allTabsMenuOpen.value = false;
@@ -2947,6 +2970,7 @@ function openTabContextMenu(tabId: string, event: MouseEvent): void {
     x: event.clientX,
     y: event.clientY,
   };
+  void nextTick(() => fitContextMenuWithinViewport(tabContextMenu.value, tabContextMenuElement.value));
 }
 
 function openRenameFileDialog(tabId: string): void {
@@ -3284,7 +3308,8 @@ async function refreshWorkspaceAfterRename(): Promise<void> {
 
 function openWorkspaceContextMenu(menu: WorkspaceFileContextMenu): void {
   selectedWorkspacePath.value = menu.path;
-  workspaceFileContextMenu.value = menu;
+  workspaceFileContextMenu.value = { ...menu };
+  void nextTick(() => fitContextMenuWithinViewport(workspaceFileContextMenu.value, workspaceFileContextMenuElement.value));
 }
 
 function openSelectedWorkspaceFile(): void {
@@ -6606,6 +6631,7 @@ onBeforeUnmount(() => {
 
     <div
       v-if="tabContextMenu"
+      ref="tabContextMenuElement"
       class="tab-context-menu"
       data-testid="tab-context-menu"
       role="menu"
@@ -6669,6 +6695,7 @@ onBeforeUnmount(() => {
 
     <div
       v-if="workspaceFileContextMenu"
+      ref="workspaceFileContextMenuElement"
       class="tab-context-menu"
       data-testid="workspace-file-context-menu"
       role="menu"

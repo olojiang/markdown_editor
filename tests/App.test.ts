@@ -3802,6 +3802,39 @@ describe('App', () => {
     );
   });
 
+  it('keeps the tab context menu inside the viewport for the rightmost tab', async () => {
+    const wrapper = mount(App);
+    await vi.dynamicImportSettled();
+    const originalWidth = window.innerWidth;
+    const originalHeight = window.innerHeight;
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 400 });
+    Object.defineProperty(window, 'innerHeight', { configurable: true, value: 300 });
+    const rectSpy = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({
+      bottom: 260,
+      height: 260,
+      left: 0,
+      right: 220,
+      top: 0,
+      width: 220,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    } as DOMRect);
+    try {
+      await wrapper.find('[data-testid="tab-readme.md"]').trigger('contextmenu', {
+        clientX: 390,
+        clientY: 280,
+      });
+      const menu = wrapper.get('[data-testid="tab-context-menu"]');
+      expect(menu.attributes('style')).toContain('left: 172px');
+      expect(menu.attributes('style')).toContain('top: 32px');
+    } finally {
+      rectSpy.mockRestore();
+      Object.defineProperty(window, 'innerWidth', { configurable: true, value: originalWidth });
+      Object.defineProperty(window, 'innerHeight', { configurable: true, value: originalHeight });
+    }
+  });
+
   it('creates persistent tab groups from the context menu and collapses their tabs', async () => {
     const wrapper = mount(App);
     await vi.dynamicImportSettled();
