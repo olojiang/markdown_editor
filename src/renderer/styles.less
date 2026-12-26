@@ -1905,10 +1905,15 @@ select:disabled {
 
 .mermaid-page-indicators {
   display: flex;
+  flex: 0 1 auto;
   gap: 2px;
-  max-width: min(32vw, 280px);
+  min-width: 0;
   overflow-x: auto;
-  scrollbar-width: thin;
+  scrollbar-width: none;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
 }
 
 .mermaid-page-dot {

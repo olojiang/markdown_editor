@@ -1912,9 +1912,12 @@ describe('App', () => {
     expect(wrapper.findAll('.mermaid-page-dot')).toHaveLength(3);
     expect(wrapper.findAll('.mermaid-page-dot')[0].attributes('aria-current')).toBe('page');
 
+    const scrollIntoView = vi.mocked(Element.prototype.scrollIntoView);
+    scrollIntoView.mockClear();
     await wrapper.find('[data-testid="mermaid-next"]').trigger('click');
     expect(preview.scrollTop).toBe(776);
     expect(wrapper.findAll('.mermaid-page-dot')[1].attributes('aria-current')).toBe('page');
+    expect(scrollIntoView).toHaveBeenCalledWith(expect.objectContaining({ block: 'nearest', inline: 'nearest' }));
     await wrapper.find('[data-testid="preview"]').trigger('scroll');
     expect(wrapper.findAll('.mermaid-page-dot')[1].attributes('aria-current')).toBe('page');
 

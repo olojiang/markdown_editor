@@ -46,6 +46,18 @@ describe('preview styles', () => {
     expect(previewStyles).toMatch(/td[\s\S]*?overflow-wrap:\s*anywhere;/);
   });
 
+  it('lets Mermaid diagram indicators use available toolbar space without a native scrollbar', () => {
+    const stylesSource = fs.readFileSync('src/renderer/styles.less', 'utf8');
+    const indicatorsStart = stylesSource.indexOf('.mermaid-page-indicators {');
+    const indicatorsEnd = stylesSource.indexOf('\n}', indicatorsStart);
+    const indicatorsStyles = stylesSource.slice(indicatorsStart, indicatorsEnd);
+
+    expect(indicatorsStyles).not.toMatch(/max-width:\s*min\(\s*32vw/);
+    expect(indicatorsStyles).toMatch(/min-width:\s*0;/);
+    expect(indicatorsStyles).toMatch(/scrollbar-width:\s*none;/);
+    expect(indicatorsStyles).toMatch(/&::-webkit-scrollbar\s*\{[^}]*display:\s*none;/);
+  });
+
   it('scales fullscreen Mermaid diagrams to fill the modal viewport', () => {
     const stylesSource = fs.readFileSync('src/renderer/styles.less', 'utf8');
     const canvasStart = stylesSource.indexOf('.mermaid-modal-canvas {');

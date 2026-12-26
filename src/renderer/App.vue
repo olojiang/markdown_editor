@@ -345,6 +345,7 @@ const activeMermaidDiagram = shallowRef<ActiveMermaidDiagram | null>(null);
 const activeImagePreview = shallowRef<ActiveImagePreview | null>(null);
 const preview = ref<HTMLElement | null>(null);
 const activeMermaidDiagramIndex = ref(0);
+const mermaidIndicators = ref<HTMLElement | null>(null);
 const tocScroller = ref<HTMLElement | null>(null);
 const editor = ref<EditorSurface | null>(null);
 const status = ref('请选择或打开一个支持的文档');
@@ -2098,6 +2099,16 @@ function navigateToMermaidDiagram(index: number): void {
   }, 800);
   container.scrollTo({ top: Math.max(0, previewNodeScrollTop(diagram, container) - 24) });
 }
+
+function revealActiveMermaidIndicator(): void {
+  mermaidIndicators.value
+    ?.querySelector<HTMLElement>('.mermaid-page-dot.active')
+    ?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+}
+
+watch([activeMermaidDiagramIndex, mermaidDiagramCount], () => {
+  revealActiveMermaidIndicator();
+}, { flush: 'post' });
 
 function previewAnchors(): ScrollAnchor[] {
   const container = preview.value;
@@ -7257,7 +7268,7 @@ onBeforeUnmount(() => {
             >
               <svg aria-hidden="true" viewBox="0 0 24 24"><path :d="icons.chevronRight" /></svg>
             </button>
-            <div class="mermaid-page-indicators" role="group" aria-label="选择 Mermaid 图">
+            <div ref="mermaidIndicators" class="mermaid-page-indicators" role="group" aria-label="选择 Mermaid 图">
               <button
                 v-for="index in mermaidDiagramCount"
                 :key="index"
