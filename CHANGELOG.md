@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Fixed
+
+- Fixed the packaged app white-screen startup failure caused by manual chunk splitting of Monaco internals, restoring Vite's default dynamic chunking so Monaco and Mermaid stay lazy-loaded.
+
 ### Changed
 
 - **Heading dropdown with shortcut hints**: the format toolbar heading selector is now an icon button with a hover tooltip that opens a teleported dropdown menu showing body text and H1–H4 with each option's keyboard shortcut (`Cmd/Ctrl+Opt/Alt+0~4`), a check mark on the current heading level, and keyboard navigation. Shared popover positioning now clamps both the heading menu and the image asset picker inside the viewport.
