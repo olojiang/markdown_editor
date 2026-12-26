@@ -57,7 +57,9 @@
 | `src/renderer/App.vue` | 集成：快捷键绑定 + 工具栏 + `applyFormatResult` 桥接 |
 | `tests/App.test.ts` | 集成测试：快捷键、工具栏、防守条件 |
 | `src/renderer/env.d.ts` | `AppMenuCommand` 类型扩展 |
-| `src/renderer/styles.less` | `.heading-select` 样式 |
+| `src/renderer/components/HeadingDropdown.vue` | 标题级别图标按钮与带快捷键提示的下拉菜单 |
+| `src/renderer/lib/popover-position.ts` | 纯函数：下拉弹层的视口定位与边界约束 |
+| `src/renderer/styles.less` | `.heading-dropdown` / `.heading-dropdown-menu` 样式 |
 
 ## 架构设计
 
@@ -68,7 +70,7 @@
 │  App.vue (集成层)                            │
 │  ┌─────────────┐  ┌─────────────────────┐   │
 │  │ onKeyDown   │  │ format-toolbar 模板  │   │
-│  │ 快捷键路由   │  │ 按钮 + select       │   │
+│  │ 快捷键路由   │  │ 图标按钮 + 下拉菜单  │   │
 │  └──────┬──────┘  └──────────┬──────────┘   │
 │         │                    │               │
 │         ▼                    ▼               │
@@ -138,7 +140,7 @@ interface FormatResult {
 
 | testid | 图标 | 操作 |
 |--------|------|------|
-| `heading-select` | 下拉选择 | 正文/H1/H2/H3/H4 |
+| `heading-dropdown-trigger` | 标题图标按钮（悬停提示快捷键） | 打开标题级别菜单：正文/H1/H2/H3/H4，每项显示对应快捷键 |
 | `format-bold` | **B** | 切换粗体 |
 | `format-italic` | *I* | 切换斜体 |
 | `format-quote` | 引用线 | 切换引用块 |
@@ -175,3 +177,5 @@ interface FormatResult {
 |----------|--------|----------|
 | `tests/editor-format.test.ts` | 56 | 所有纯函数的正常 / 边界 / toggle 场景 |
 | `tests/App.test.ts` (新增部分) | 9 | 工具栏点击、快捷键触发、防守条件、zoom 隔离 |
+| `tests/HeadingDropdown.test.ts` | 7 | 标题下拉菜单的快捷键展示、定位、选择与键盘交互 |
+| `tests/heading-dropdown-styles.test.ts` | 4 | 标题下拉菜单的弹层、选项、快捷键与状态样式 |

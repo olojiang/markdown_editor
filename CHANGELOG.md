@@ -4,6 +4,7 @@
 
 ### Changed
 
+- **Heading dropdown with shortcut hints**: the format toolbar heading selector is now an icon button with a hover tooltip that opens a teleported dropdown menu showing body text and H1–H4 with each option's keyboard shortcut (`Cmd/Ctrl+Opt/Alt+0~4`), a check mark on the current heading level, and keyboard navigation. Shared popover positioning now clamps both the heading menu and the image asset picker inside the viewport.
 - **Image asset picker**: the image asset selector now shows a compact preview of the selected image in the toolbar that opens a dropdown grid of all asset thumbnails, with each filename shown as a hover tooltip and the selected asset highlighted, instead of a filename-only list. The dropdown is teleported to the viewport and anchored to the trigger so toolbar overflow no longer clips it.
 - **Borderless icon buttons**: icon buttons across the top bar, format toolbar, sidebar, tabs, preview controls, dialogs, and modals are now borderless with transparent resting states and hover, press, active, focus-visible, and disabled feedback. Segmented controls use soft pill containers, selects use lighter borders, and motion is disabled under `prefers-reduced-motion`.
 - **Icon-first toolbar actions**: rich-text paste mode, image upload mode, bookmark scope, and file-search regex, run, and scope controls now use icon buttons with native tooltips instead of plain-text buttons.

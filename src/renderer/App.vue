@@ -6,6 +6,7 @@ import FileTree from '@/renderer/components/FileTree.vue';
 import SearchPanel from '@/renderer/components/SearchPanel.vue';
 import TocTree from '@/renderer/components/TocTree.vue';
 import ImageAssetPicker from '@/renderer/components/ImageAssetPicker.vue';
+import HeadingDropdown from '@/renderer/components/HeadingDropdown.vue';
 import {
   buildDocumentHeadingTree,
   documentKindFromFileName,
@@ -632,7 +633,7 @@ const addBookmarkShortcutHint = computed(() => {
   return `${action} (${shortcutModifier.value}+Shift+B)${suffix}`;
 });
 const bookmarkManagerShortcutHint = computed(() => `显示书签列表 (${shortcutModifier.value}+B)，共 ${bookmarkTotalCount.value} 个书签`);
-const currentLineHeadingLevel = computed(() => headingLevelOfLine(source.value, activeEditorLine.value));
+const currentLineHeadingLevel = computed<HeadingLevel>(() => headingLevelOfLine(source.value, activeEditorLine.value) as HeadingLevel);
 const altModifier = computed(() => (navigator.platform.toLowerCase().includes('mac') ? 'Opt' : 'Alt'));
 const previewZoomPercent = computed(() => Math.round(previewZoom.value * 100));
 const previewZoomStyle = computed(() => ({
@@ -3855,8 +3856,7 @@ function formatUnorderedList(): void {
   applyFormatResult(toggleUnorderedList(source.value, selection?.start ?? 0, selection?.end ?? 0));
 }
 
-function onHeadingSelectChange(event: Event): void {
-  const level = Number((event.target as HTMLSelectElement).value) as HeadingLevel;
+function onHeadingSelect(level: HeadingLevel): void {
   formatHeading(level);
   editor.value?.focus();
 }
@@ -6978,20 +6978,13 @@ onBeforeUnmount(() => {
       <section class="editor-panel" :class="{ 'search-visible': editorSearchVisible && !isPreviewSearchMode }">
         <div class="format-toolbar" :aria-label="`${currentDocumentLabel} 快捷工具栏`">
           <div class="format-actions">
-            <select
+            <HeadingDropdown
               v-if="isMarkdownDocument"
-              data-testid="heading-select"
-              class="heading-select"
-              :value="currentLineHeadingLevel"
-              :title="`标题级别 (${shortcutModifier}+${altModifier}+0~4)`"
-              @change="onHeadingSelectChange"
-            >
-              <option value="0">正文</option>
-              <option value="1">H1</option>
-              <option value="2">H2</option>
-              <option value="3">H3</option>
-              <option value="4">H4</option>
-            </select>
+              :model-value="currentLineHeadingLevel"
+              :shortcut-modifier="shortcutModifier"
+              :alt-modifier="altModifier"
+              @select="onHeadingSelect"
+            />
             <button v-if="isMarkdownDocument" data-testid="format-bold" class="icon-button" type="button" :aria-label="`粗体 (${shortcutModifier}+${altModifier}+B)`" :title="`粗体 (${shortcutModifier}+${altModifier}+B)`" @click="formatBold">
               <svg aria-hidden="true" viewBox="0 0 24 24"><path :d="icons.bold" /></svg>
             </button>

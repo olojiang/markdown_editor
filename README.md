@@ -54,7 +54,7 @@ A desktop Markdown document reader/editor built with Electron + Vue 3 + TypeScri
 | `Cmd/Ctrl+Opt/Alt+O` | Toggle ordered list |
 | `Cmd/Ctrl+Opt/Alt+U` | Toggle unordered list (`U` = Unordered) |
 
-A format toolbar (heading dropdown, bold, italic, quote, code, lists, insert link, insert table) is visible for Markdown documents when the editor is shown.
+A format toolbar (heading dropdown menu showing shortcut hints, bold, italic, quote, code, lists, insert link, insert table) is visible for Markdown documents when the editor is shown.
 
 ### Table of Contents
 

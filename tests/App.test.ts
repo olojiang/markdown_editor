@@ -512,7 +512,7 @@ describe('App', () => {
     expect(editorEl.value).toContain('- Banana');
   });
 
-  it('changes heading level via heading select dropdown', async () => {
+  it('changes heading level via heading dropdown with shortcut hints', async () => {
     const wrapper = mount(App);
     await vi.dynamicImportSettled();
 
@@ -522,8 +522,13 @@ describe('App', () => {
     await nextTick();
 
     editorEl.setSelectionRange(0, 0);
-    const select = wrapper.find<HTMLSelectElement>('[data-testid="heading-select"]');
-    await select.setValue('2');
+    const trigger = wrapper.find('[data-testid="heading-dropdown-trigger"]');
+    await trigger.trigger('click');
+
+    const option = document.body.querySelector<HTMLButtonElement>('[data-testid="heading-option-2"]');
+    expect(option?.querySelector('kbd')?.textContent).toMatch(/\+2$/);
+    option?.click();
+    await nextTick();
     expect(editorEl.value).toBe('## Hello');
   });
 

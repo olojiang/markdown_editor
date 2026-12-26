@@ -1,8 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computeAnchoredPopoverStyle, type AnchoredPopoverStyle } from '@/renderer/lib/popover-position';
 
-const POPOVER_GAP = 6;
-const POPOVER_MARGIN = 12;
 const POPOVER_WIDTH = 248;
 const POPOVER_MAX_HEIGHT = 320;
 
@@ -21,7 +20,7 @@ const pickerRef = ref<HTMLDivElement | null>(null);
 const triggerRef = ref<HTMLButtonElement | null>(null);
 const popoverRef = ref<HTMLDivElement | null>(null);
 const optionsRef = ref<HTMLDivElement | null>(null);
-const popoverStyle = ref<Record<string, string>>({});
+const popoverStyle = ref<AnchoredPopoverStyle | null>(null);
 
 const selectedAsset = computed(() => props.assets.find((asset) => asset.relativePath === props.modelValue));
 
@@ -34,17 +33,11 @@ function updatePosition(): void {
   if (!trigger) {
     return;
   }
-  const rect = trigger.getBoundingClientRect();
-  const width = popoverRef.value?.offsetWidth || POPOVER_WIDTH;
-  const maxLeft = Math.max(POPOVER_MARGIN, window.innerWidth - width - POPOVER_MARGIN);
-  const left = Math.min(Math.max(POPOVER_MARGIN, rect.right - width), maxLeft);
-  const top = rect.bottom + POPOVER_GAP;
-  const availableHeight = window.innerHeight - top - POPOVER_MARGIN;
-  popoverStyle.value = {
-    left: `${Math.round(left)}px`,
-    maxHeight: `${Math.max(120, Math.min(POPOVER_MAX_HEIGHT, availableHeight))}px`,
-    top: `${Math.round(top)}px`,
-  };
+  popoverStyle.value = computeAnchoredPopoverStyle(
+    trigger.getBoundingClientRect(),
+    { height: window.innerHeight, width: window.innerWidth },
+    { align: 'end', maxHeight: POPOVER_MAX_HEIGHT, width: popoverRef.value?.offsetWidth || POPOVER_WIDTH },
+  );
 }
 
 function toggleDropdown(): void {
@@ -122,7 +115,7 @@ onBeforeUnmount(() => {
       <svg class="asset-picker-chevron" aria-hidden="true" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6" /></svg>
     </button>
     <Teleport to="body">
-      <div v-if="open" ref="popoverRef" class="asset-picker-popover" :style="popoverStyle">
+      <div v-if="open" ref="popoverRef" class="asset-picker-popover" :style="popoverStyle ?? undefined">
         <div
           ref="optionsRef"
           class="asset-picker-options"
