@@ -34,16 +34,16 @@ describe('image asset picker styles', () => {
     expect(previewImage).toMatch(/object-fit:\s*cover;/);
   });
 
-  it('opens a scrollable thumbnail grid dropdown anchored below the trigger', async () => {
+  it('positions the teleported dropdown as a fixed scrollable thumbnail grid', async () => {
     const css = await compiledStyles();
-    const popover = ruleBody(css, '.asset-tools .asset-picker-popover');
-    const list = ruleBody(css, '.asset-tools .asset-picker-options');
-    const thumb = ruleBody(css, '.asset-tools .asset-thumb');
-    const image = ruleBody(css, '.asset-tools .asset-thumb img');
+    const popover = ruleBody(css, '.asset-picker-popover');
+    const list = ruleBody(css, '.asset-picker-popover .asset-picker-options');
+    const thumb = ruleBody(css, '.asset-picker-popover .asset-thumb');
+    const image = ruleBody(css, '.asset-picker-popover .asset-thumb img');
 
-    expect(popover).toMatch(/position:\s*absolute;/);
-    expect(popover).toMatch(/top:\s*calc\(100%\s*\+\s*6px\);/);
+    expect(popover).toMatch(/position:\s*fixed;/);
     expect(popover).toMatch(/z-index:\s*40;/);
+    expect(popover).toMatch(/width:\s*248px;/);
     expect(list).toMatch(/display:\s*grid;/);
     expect(list).toMatch(/overflow-y:\s*auto;/);
     expect(thumb).toMatch(/height:\s*44px;/);
@@ -56,9 +56,9 @@ describe('image asset picker styles', () => {
     const css = await compiledStyles();
 
     expect(ruleBody(css, '.asset-tools .asset-picker-trigger:hover')).toMatch(/background:\s*var\(--icon-hover-bg\);/);
-    expect(ruleBody(css, '.asset-tools .asset-thumb:hover')).toMatch(/background:\s*var\(--icon-hover-bg\);/);
-    expect(ruleBody(css, '.asset-tools .asset-thumb:focus-visible')).toMatch(/box-shadow:\s*var\(--shadow-focus\);/);
-    expect(ruleBody(css, '.asset-tools .asset-thumb.active')).toMatch(/box-shadow:\s*0 0 0 2px var\(--accent\);/);
+    expect(ruleBody(css, '.asset-picker-popover .asset-thumb:hover')).toMatch(/background:\s*var\(--icon-hover-bg\);/);
+    expect(ruleBody(css, '.asset-picker-popover .asset-thumb:focus-visible')).toMatch(/box-shadow:\s*var\(--shadow-focus\);/);
+    expect(ruleBody(css, '.asset-picker-popover .asset-thumb.active')).toMatch(/box-shadow:\s*0 0 0 2px var\(--accent\);/);
   });
 
   it('removes the old filename select and inline strip styles', async () => {

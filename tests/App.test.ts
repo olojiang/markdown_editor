@@ -747,9 +747,10 @@ describe('App', () => {
     expect(assetTrigger.attributes('title')).toBe('diagram.png');
     expect(assetTrigger.find('img').attributes('src')).toContain('markdown-asset://local/');
     await assetTrigger.trigger('click');
-    const assetThumb = wrapper.find('[data-testid="asset-list"] .asset-thumb');
-    expect(assetThumb.attributes('title')).toBe('diagram.png');
-    expect(assetThumb.classes()).toContain('active');
+    const assetThumb = document.body.querySelector<HTMLButtonElement>('[data-testid="asset-list"] .asset-thumb');
+    expect(assetThumb?.getAttribute('title')).toBe('diagram.png');
+    expect(assetThumb?.classList.contains('active')).toBe(true);
+    await assetTrigger.trigger('click');
   });
 
   it('saves pasted images into assets/images as timestamped WebP files', async () => {
