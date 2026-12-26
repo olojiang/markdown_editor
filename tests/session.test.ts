@@ -27,8 +27,8 @@ describe('session helpers', () => {
       tabs: [{
         id: 'a', filePath: null, name: 'a.md', scrollTop: 0, editorScrollTop: 0,
         previewScrollTop: 0, tocScrollTop: 0, cursorPosition: { lineNumber: 1, column: 1 },
-        activeHeadingId: '', collapsedHeadingIds: [], editorVisible: false,
-        previewHidden: false, previewFullscreen: false,
+        activeHeadingId: '', collapsedHeadingIds: [], viewMode: 'preview',
+        previewFullscreen: false,
       }],
       tabGroups: [{ id: 'work', name: ' Work ', tabIds: ['a', 'gone'], collapsed: true }],
     });
@@ -46,7 +46,7 @@ describe('session helpers', () => {
         id: `file:${filePath}`, filePath, name: filePath.split('/').at(-1)!, scrollTop: 0,
         editorScrollTop: 0, previewScrollTop: 0, tocScrollTop: 0,
         cursorPosition: { lineNumber: 1, column: 1 }, activeHeadingId: '', collapsedHeadingIds: [],
-        editorVisible: false, previewHidden: false, previewFullscreen: false,
+        viewMode: 'preview', previewFullscreen: false,
       })),
       activeTabId: `file:${secondPath}`,
     });
@@ -115,8 +115,7 @@ describe('session helpers', () => {
       scrollTop: 0,
       tocWidth: 260,
       editorWidth: 560,
-      previewHidden: false,
-      editorVisible: false,
+      viewMode: 'preview',
       editorPreferences: {
         autoSuggestionsEnabled: true,
         vimEnabled: false,
@@ -143,8 +142,7 @@ describe('session helpers', () => {
       scrollTop: 42,
       tocWidth: 260,
       editorWidth: 560,
-      previewHidden: false,
-      editorVisible: false,
+      viewMode: 'preview',
       editorPreferences: {
         autoSuggestionsEnabled: true,
         vimEnabled: false,
@@ -185,8 +183,7 @@ describe('session helpers', () => {
         editorScrollTop: 42,
         previewScrollTop: 42,
         tocScrollTop: 0,
-        editorVisible: false,
-        previewHidden: false,
+        viewMode: 'preview',
         previewFullscreen: false,
       }),
       expect.objectContaining({
@@ -194,8 +191,7 @@ describe('session helpers', () => {
         editorScrollTop: 20,
         previewScrollTop: 30,
         tocScrollTop: 40,
-        editorVisible: false,
-        previewHidden: false,
+        viewMode: 'preview',
         previewFullscreen: false,
       }),
     ]);
@@ -254,13 +250,11 @@ describe('session helpers', () => {
       },
     ])).toEqual([
       expect.objectContaining({
-        editorVisible: true,
-        previewHidden: true,
+        viewMode: 'editor',
         previewFullscreen: false,
       }),
       expect.objectContaining({
-        editorVisible: false,
-        previewHidden: false,
+        viewMode: 'preview',
         previewFullscreen: true,
       }),
     ]);
@@ -298,16 +292,58 @@ describe('session helpers', () => {
   });
 
   it('uses legacy global view state as defaults for older persisted tabs', () => {
-    expect(normalizeSession({
+    const normalized = normalizeSession({
       editorVisible: true,
       previewHidden: true,
       tabs: [
         { id: 'file:/docs/legacy.md', filePath: '/docs/legacy.md', name: 'legacy.md', scrollTop: 0 },
-      ] as never,
-    }).tabs).toEqual([
+      ],
+    } as never);
+    expect(normalized.viewMode).toBe('editor');
+    expect(normalized).not.toHaveProperty('editorVisible');
+    expect(normalized).not.toHaveProperty('previewHidden');
+    expect(normalized.tabs).toEqual([
       expect.objectContaining({
-        editorVisible: true,
-        previewHidden: true,
+        viewMode: 'editor',
+        previewFullscreen: false,
+      }),
+    ]);
+  });
+
+  it('persists canonical viewMode and inherits defaults for new tabs', () => {
+    const merged = mergeSession(
+      { ...createDefaultSession(), viewMode: 'preview' },
+      {
+        viewMode: 'split',
+        tabs: [{
+          id: 'file:/docs/new.md',
+          filePath: '/docs/new.md',
+          name: 'new.md',
+          scrollTop: 0,
+        }],
+      } as never,
+    );
+
+    expect(merged.viewMode).toBe('split');
+    expect(merged.tabs[0]).toMatchObject({
+      viewMode: 'split',
+      previewFullscreen: false,
+    });
+    expect(merged.tabs[0]).not.toHaveProperty('editorVisible');
+    expect(merged.tabs[0]).not.toHaveProperty('previewHidden');
+  });
+
+  it('normalizes legacy split flags to split view mode', () => {
+    expect(normalizeSessionTabs([{
+      id: 'file:/docs/split.md',
+      filePath: '/docs/split.md',
+      name: 'split.md',
+      scrollTop: 0,
+      editorVisible: true,
+      previewHidden: false,
+    }])).toEqual([
+      expect.objectContaining({
+        viewMode: 'split',
         previewFullscreen: false,
       }),
     ]);

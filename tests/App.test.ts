@@ -116,7 +116,6 @@ describe('App', () => {
       notifyReadyForExternalOpen: vi.fn().mockResolvedValue(undefined),
       onExternalMarkdownFile: vi.fn().mockReturnValue(() => {}),
       onMarkdownFileChanged: vi.fn().mockReturnValue(() => {}),
-      onToggleEditorShortcut: vi.fn().mockReturnValue(() => {}),
       onCloseRequest: vi.fn().mockReturnValue(() => {}),
       onAppMenuCommand: vi.fn().mockReturnValue(() => {}),
       readLastMarkdownFile: vi.fn().mockResolvedValue(openFile),
@@ -173,8 +172,7 @@ describe('App', () => {
         scrollTop: 12,
         tocWidth: 300,
         editorWidth: 640,
-        previewHidden: false,
-        editorVisible: false,
+        viewMode: 'preview',
         editorPreferences: {
           vimEnabled: false,
           configText: '{\n  "tabSize": 2,\n  "wordWrap": "on",\n  "minimap": false\n}',
@@ -224,8 +222,7 @@ describe('App', () => {
       scrollTop: 120,
       tocWidth: 300,
       editorWidth: 640,
-      previewHidden: true,
-      editorVisible: true,
+      viewMode: 'editor',
       theme: 'light',
     });
     vi.mocked(window.markdownBridge!.takeLaunchMarkdownFile).mockResolvedValue({
@@ -246,8 +243,7 @@ describe('App', () => {
         filePath: recentFile.path,
         recentFiles: [recentFile.path],
         scrollTop: 0,
-        editorVisible: false,
-        previewHidden: false,
+        viewMode: 'preview',
       }),
     );
   });
@@ -277,7 +273,7 @@ describe('App', () => {
 
     expect(wrapper.classes()).not.toContain('reader-mode');
     expect(window.markdownBridge?.saveSession).toHaveBeenCalledWith(
-      expect.objectContaining({ editorVisible: true, previewHidden: false }),
+      expect.objectContaining({ viewMode: 'split' }),
     );
   });
 
@@ -345,8 +341,7 @@ describe('App', () => {
       scrollTop: 12,
       tocWidth: 300,
       editorWidth: 640,
-      previewHidden: false,
-      editorVisible: false,
+      viewMode: 'preview',
       editorPreferences: {
         vimEnabled: false,
         configText: '{\n  "tabSize": 2,\n  "wordWrap": "on",\n  "minimap": false\n}',
@@ -1803,6 +1798,82 @@ describe('App', () => {
     expect(wrapper.classes()).toContain('preview-fullscreen');
   });
 
+  it('keeps preview visible when entering fullscreen from editor-only mode', async () => {
+    const wrapper = mount(App);
+    await vi.dynamicImportSettled();
+
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'p', metaKey: true }));
+    await vi.dynamicImportSettled();
+    expect(wrapper.classes()).toContain('preview-hidden');
+
+    await wrapper.find('[data-testid="fullscreen-preview"]').trigger('click');
+    expect(wrapper.classes()).toContain('preview-fullscreen');
+    expect(wrapper.classes()).not.toContain('preview-hidden');
+
+    await wrapper.find('[data-testid="fullscreen-preview"]').trigger('click');
+    expect(wrapper.classes()).not.toContain('preview-fullscreen');
+    expect(wrapper.classes()).toContain('preview-hidden');
+  });
+
+  it('exits fullscreen preview to split with Cmd+E and to editor with Cmd+P', async () => {
+    const wrapper = mount(App);
+    await vi.dynamicImportSettled();
+
+    await wrapper.find('[data-testid="fullscreen-preview"]').trigger('click');
+    expect(wrapper.classes()).toContain('preview-fullscreen');
+    expect(wrapper.classes()).toContain('reader-mode');
+
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'e', metaKey: true }));
+    await vi.dynamicImportSettled();
+    expect(wrapper.classes()).not.toContain('preview-fullscreen');
+    expect(wrapper.classes()).not.toContain('reader-mode');
+    expect(wrapper.classes()).not.toContain('preview-hidden');
+    expect(window.markdownBridge?.saveSession).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        viewMode: 'split',
+        tabs: expect.arrayContaining([
+          expect.objectContaining({ viewMode: 'split', previewFullscreen: false }),
+        ]),
+      }),
+    );
+
+    await wrapper.find('[data-testid="fullscreen-preview"]').trigger('click');
+    expect(wrapper.classes()).toContain('preview-fullscreen');
+
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'p', metaKey: true }));
+    await vi.dynamicImportSettled();
+    expect(wrapper.classes()).not.toContain('preview-fullscreen');
+    expect(wrapper.classes()).not.toContain('reader-mode');
+    expect(wrapper.classes()).toContain('preview-hidden');
+    expect(window.markdownBridge?.saveSession).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        viewMode: 'editor',
+        tabs: expect.arrayContaining([
+          expect.objectContaining({ viewMode: 'editor', previewFullscreen: false }),
+        ]),
+      }),
+    );
+  });
+
+  it('restores the base view mode after exiting fullscreen preview', async () => {
+    const wrapper = mount(App);
+    await vi.dynamicImportSettled();
+
+    await wrapper.find('[data-testid="fullscreen-preview"]').trigger('click');
+    await wrapper.find('[data-testid="fullscreen-preview"]').trigger('click');
+    expect(wrapper.classes()).not.toContain('preview-fullscreen');
+    expect(wrapper.classes()).toContain('reader-mode');
+    expect(wrapper.classes()).not.toContain('preview-hidden');
+
+    await wrapper.find('[data-testid="toggle-editor"]').trigger('click');
+    await wrapper.find('[data-testid="fullscreen-preview"]').trigger('click');
+    expect(wrapper.classes()).toContain('preview-fullscreen');
+    await wrapper.find('[data-testid="fullscreen-preview"]').trigger('click');
+    expect(wrapper.classes()).not.toContain('preview-fullscreen');
+    expect(wrapper.classes()).not.toContain('reader-mode');
+    expect(wrapper.classes()).not.toContain('preview-hidden');
+  });
+
   it('navigates between Mermaid diagrams with arrows and page dots', async () => {
     const content = [
       '# Diagrams',
@@ -2267,8 +2338,7 @@ describe('App', () => {
       scrollTop: 12,
       tocWidth: 300,
       editorWidth: 640,
-      previewHidden: false,
-      editorVisible: false,
+      viewMode: 'preview',
       theme: 'light',
     });
     const wrapper = mount(App);
@@ -2305,8 +2375,7 @@ describe('App', () => {
       scrollTop: 12,
       tocWidth: 300,
       editorWidth: 640,
-      previewHidden: false,
-      editorVisible: false,
+      viewMode: 'preview',
       theme: 'light',
     });
     const wrapper = mount(App);
@@ -2391,8 +2460,7 @@ describe('App', () => {
       scrollTop: 12,
       tocWidth: 300,
       editorWidth: 640,
-      previewHidden: false,
-      editorVisible: false,
+      viewMode: 'preview',
       theme: 'light',
     });
     vi.mocked(window.markdownBridge!.readMarkdownFile).mockImplementation(async (filePath: string) => {
@@ -2465,8 +2533,7 @@ describe('App', () => {
       scrollTop: 24,
       tocWidth: 300,
       editorWidth: 640,
-      previewHidden: false,
-      editorVisible: false,
+      viewMode: 'preview',
       theme: 'light',
     });
 
@@ -2504,8 +2571,7 @@ describe('App', () => {
       scrollTop: 24,
       tocWidth: 300,
       editorWidth: 640,
-      previewHidden: false,
-      editorVisible: false,
+      viewMode: 'preview',
       theme: 'light',
     });
     vi.mocked(window.markdownBridge!.readMarkdownFile).mockImplementation(async (filePath: string) => {
@@ -2542,8 +2608,7 @@ describe('App', () => {
       scrollTop: 10,
       tocWidth: 300,
       editorWidth: 640,
-      previewHidden: false,
-      editorVisible: false,
+      viewMode: 'preview',
       theme: 'light',
     });
     vi.mocked(window.markdownBridge!.readMarkdownFile).mockImplementation(async (filePath: string) => {
@@ -2582,8 +2647,7 @@ describe('App', () => {
       scrollTop: 24,
       tocWidth: 300,
       editorWidth: 640,
-      previewHidden: false,
-      editorVisible: false,
+      viewMode: 'preview',
       theme: 'light',
     });
 
@@ -2623,8 +2687,7 @@ describe('App', () => {
       scrollTop: 24,
       tocWidth: 300,
       editorWidth: 640,
-      previewHidden: false,
-      editorVisible: true,
+      viewMode: 'split',
       theme: 'light',
     });
 
@@ -2722,14 +2785,12 @@ describe('App', () => {
         tabs: expect.arrayContaining([
           expect.objectContaining({
             filePath: openFile.path,
-            editorVisible: true,
-            previewHidden: true,
+            viewMode: 'editor',
             previewFullscreen: false,
           }),
           expect.objectContaining({
             filePath: recentFile.path,
-            editorVisible: false,
-            previewHidden: false,
+            viewMode: 'preview',
             previewFullscreen: true,
           }),
         ]),
@@ -2746,7 +2807,7 @@ describe('App', () => {
           filePath: openFile.path,
           name: openFile.name,
           scrollTop: 0,
-          editorVisible: true,
+          viewMode: 'split',
           editorWidth: 700,
         },
         {
@@ -2754,7 +2815,7 @@ describe('App', () => {
           filePath: secondFile.path,
           name: secondFile.name,
           scrollTop: 0,
-          editorVisible: true,
+          viewMode: 'split',
           editorWidth: 900,
         },
       ],
@@ -2763,8 +2824,7 @@ describe('App', () => {
       scrollTop: 0,
       tocWidth: 300,
       editorWidth: 640,
-      previewHidden: false,
-      editorVisible: true,
+      viewMode: 'split',
       theme: 'light',
     });
 
@@ -2792,7 +2852,7 @@ describe('App', () => {
           filePath: openFile.path,
           name: openFile.name,
           scrollTop: 0,
-          editorVisible: true,
+          viewMode: 'split',
           editorWidth: 700,
         },
         {
@@ -2800,7 +2860,7 @@ describe('App', () => {
           filePath: secondFile.path,
           name: secondFile.name,
           scrollTop: 0,
-          editorVisible: true,
+          viewMode: 'split',
         },
       ],
       activeTabId: `file:${openFile.path}`,
@@ -2808,8 +2868,7 @@ describe('App', () => {
       scrollTop: 0,
       tocWidth: 300,
       editorWidth: 640,
-      previewHidden: false,
-      editorVisible: true,
+      viewMode: 'split',
       theme: 'light',
     });
 
@@ -2861,8 +2920,7 @@ describe('App', () => {
       scrollTop: 12,
       tocWidth: 300,
       editorWidth: 640,
-      previewHidden: false,
-      editorVisible: false,
+      viewMode: 'preview',
       theme: 'light',
     });
 
@@ -2892,8 +2950,7 @@ describe('App', () => {
       scrollTop: 24,
       tocWidth: 300,
       editorWidth: 640,
-      previewHidden: false,
-      editorVisible: false,
+      viewMode: 'preview',
       theme: 'light',
     });
     vi.mocked(window.markdownBridge!.takeLaunchMarkdownFile).mockResolvedValue({
@@ -3557,7 +3614,7 @@ describe('App', () => {
 
     expect(wrapper.classes()).toContain('preview-hidden');
     expect(window.markdownBridge?.saveSession).toHaveBeenCalledWith(
-      expect.objectContaining({ previewHidden: true }),
+      expect.objectContaining({ viewMode: 'editor' }),
     );
   });
 
@@ -3689,7 +3746,7 @@ describe('App', () => {
     expect(window.markdownBridge?.saveSessionSync).toHaveBeenCalledWith(
       expect.objectContaining({
         tabs: expect.arrayContaining([
-          expect.objectContaining({ filePath: null, content: '', editorVisible: true, previewHidden: true }),
+          expect.objectContaining({ filePath: null, content: '', viewMode: 'editor', previewFullscreen: false }),
         ]),
       }),
     );
@@ -3710,7 +3767,7 @@ describe('App', () => {
     expect(window.markdownBridge?.saveSessionSync).toHaveBeenCalledWith(
       expect.objectContaining({
         tabs: expect.arrayContaining([
-          expect.objectContaining({ filePath: null, editorVisible: true, previewHidden: true }),
+          expect.objectContaining({ filePath: null, viewMode: 'editor', previewFullscreen: false }),
         ]),
       }),
     );
@@ -4136,8 +4193,7 @@ describe('App', () => {
       scrollTop: 0,
       tocWidth: 300,
       editorWidth: 640,
-      previewHidden: false,
-      editorVisible: false,
+      viewMode: 'preview',
       theme: 'light',
     });
     vi.mocked(window.markdownBridge!.readMarkdownFile).mockClear();
@@ -4170,7 +4226,7 @@ describe('App', () => {
     expect(wrapper.find('[data-testid="toggle-preview"]').exists()).toBe(false);
     expect(wrapper.find('[data-testid="format-json"]').exists()).toBe(true);
     expect(window.markdownBridge?.saveSessionSync).toHaveBeenLastCalledWith(
-      expect.objectContaining({ editorVisible: true }),
+      expect.objectContaining({ viewMode: 'editor' }),
     );
 
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'p', metaKey: true }));
@@ -4277,7 +4333,7 @@ describe('App', () => {
 
     expect(wrapper.classes()).toContain('preview-hidden');
     expect(window.markdownBridge?.saveSession).toHaveBeenCalledWith(
-      expect.objectContaining({ previewHidden: true }),
+      expect.objectContaining({ viewMode: 'editor' }),
     );
   });
 
@@ -4369,8 +4425,7 @@ describe('App', () => {
       scrollTop: 12,
       tocWidth: 300,
       editorWidth: 640,
-      previewHidden: false,
-      editorVisible: false,
+      viewMode: 'preview',
       theme: 'light',
     });
     const wrapper = mount(App);
@@ -4388,22 +4443,116 @@ describe('App', () => {
     expect(wrapper.find('[data-testid="bookmark-modal"]').exists()).toBe(false);
   });
 
-  it('toggles editor mode from the Electron command shortcut event', async () => {
-    const shortcutCallbacks: Array<() => void> = [];
-    vi.mocked(window.markdownBridge!.onToggleEditorShortcut).mockImplementation((callback) => {
-      shortcutCallbacks.push(callback);
-      return () => {};
-    });
+  it('matches view shortcuts via event.code and ignores modified chords', async () => {
     const wrapper = mount(App);
     await vi.dynamicImportSettled();
 
-    shortcutCallbacks[0]?.();
+    window.dispatchEvent(new KeyboardEvent('keydown', {
+      key: 'P', code: 'KeyP', metaKey: true, shiftKey: true,
+    }));
+    await nextTick();
+    expect(wrapper.classes()).not.toContain('preview-hidden');
+
+    window.dispatchEvent(new KeyboardEvent('keydown', {
+      key: 'e', code: 'KeyE', metaKey: true, altKey: true,
+    }));
+    await nextTick();
+    expect(wrapper.classes()).toContain('reader-mode');
+    expect(wrapper.classes()).not.toContain('preview-hidden');
+
+    window.dispatchEvent(new KeyboardEvent('keydown', {
+      key: 'π', code: 'KeyP', metaKey: true,
+    }));
+    await vi.dynamicImportSettled();
+    expect(wrapper.classes()).toContain('preview-hidden');
+    expect(wrapper.classes()).not.toContain('reader-mode');
+
+    window.dispatchEvent(new KeyboardEvent('keydown', {
+      key: 'Dead', code: 'KeyE', metaKey: true,
+    }));
+    await vi.dynamicImportSettled();
+    expect(wrapper.classes()).toContain('reader-mode');
+  });
+
+  it('migrates legacy session view flags into viewMode on launch', async () => {
+    vi.mocked(window.markdownBridge!.getSession).mockResolvedValue({
+      filePath: openFile.path,
+      tabs: [{
+        id: `file:${openFile.path}`,
+        filePath: openFile.path,
+        name: openFile.name,
+        scrollTop: 0,
+        editorVisible: true,
+        previewHidden: true,
+        previewFullscreen: false,
+      }],
+      activeTabId: `file:${openFile.path}`,
+      recentFiles: [openFile.path],
+      scrollTop: 0,
+      tocWidth: 300,
+      editorWidth: 640,
+      previewHidden: true,
+      editorVisible: true,
+      theme: 'light',
+    } as never);
+
+    const wrapper = mount(App);
     await vi.dynamicImportSettled();
 
+    expect(wrapper.classes()).toContain('preview-hidden');
     expect(wrapper.classes()).not.toContain('reader-mode');
-    expect(window.markdownBridge?.saveSession).toHaveBeenCalledWith(
-      expect.objectContaining({ editorVisible: true, previewHidden: false }),
-    );
+    const savedSession = vi.mocked(window.markdownBridge!.saveSession).mock.calls.at(-1)?.[0];
+    expect(savedSession).toEqual(expect.objectContaining({
+      viewMode: 'editor',
+      tabs: expect.arrayContaining([
+        expect.objectContaining({ viewMode: 'editor', previewFullscreen: false }),
+      ]),
+    }));
+    expect(savedSession).not.toHaveProperty('previewHidden');
+    expect(savedSession?.tabs[0]).not.toHaveProperty('editorVisible');
+  });
+
+  it('restores split and fullscreen view modes per tab', async () => {
+    vi.mocked(window.markdownBridge!.getSession).mockResolvedValue({
+      filePath: openFile.path,
+      tabs: [
+        {
+          id: `file:${openFile.path}`,
+          filePath: openFile.path,
+          name: openFile.name,
+          scrollTop: 0,
+          viewMode: 'split',
+          previewFullscreen: false,
+        },
+        {
+          id: `file:${secondFile.path}`,
+          filePath: secondFile.path,
+          name: secondFile.name,
+          scrollTop: 0,
+          viewMode: 'preview',
+          previewFullscreen: true,
+        },
+      ],
+      activeTabId: `file:${openFile.path}`,
+      recentFiles: [openFile.path, secondFile.path],
+      scrollTop: 0,
+      tocWidth: 300,
+      editorWidth: 640,
+      viewMode: 'split',
+      theme: 'light',
+    });
+
+    const wrapper = mount(App);
+    await vi.dynamicImportSettled();
+    expect(wrapper.classes()).not.toContain('reader-mode');
+    expect(wrapper.classes()).not.toContain('preview-hidden');
+    expect(wrapper.classes()).not.toContain('preview-fullscreen');
+
+    await wrapper.find('[data-testid="tab-second.md"]').trigger('click');
+    await vi.dynamicImportSettled();
+    expect(wrapper.classes()).toContain('reader-mode');
+    expect(wrapper.classes()).toContain('preview-fullscreen');
+    expect(wrapper.classes()).not.toContain('preview-hidden');
   });
 
   it('routes native app menu commands to grouped editor actions', async () => {

@@ -43,6 +43,16 @@ import {
   tocScrollTarget,
 } from '@/renderer/lib/heading-scroll';
 import { clampContextMenuPosition } from '@/renderer/lib/context-menu';
+import {
+  normalizeViewState,
+  resolveEffectiveView,
+  toggleEditorView,
+  togglePreviewFullscreenView,
+  togglePreviewView,
+  type ViewContext,
+  type ViewMode,
+  type ViewState,
+} from '@/renderer/lib/view-mode';
 import { rendererLog } from '@/renderer/lib/logger';
 import {
   createTabGroup,
@@ -129,8 +139,7 @@ interface OpenTab {
   cursorPosition: CursorPosition;
   activeHeadingId: string;
   collapsedHeadingIds: string[];
-  editorVisible: boolean;
-  previewHidden: boolean;
+  viewMode: ViewMode;
   previewFullscreen: boolean;
   editorWidth: number;
 }
@@ -331,7 +340,6 @@ const currentFile = ref<MarkdownFile | null>(null);
 const source = ref('');
 const lastSavedContent = ref('');
 const session = ref<MarkdownSession>(createDefaultSession());
-const isPreviewFullscreen = ref(false);
 const previewZoom = ref(1);
 const activeMermaidDiagram = shallowRef<ActiveMermaidDiagram | null>(null);
 const activeImagePreview = shallowRef<ActiveImagePreview | null>(null);
@@ -450,7 +458,6 @@ let mermaidNavigationTimer: number | undefined;
 let activeViewRevision = 0;
 let removeExternalOpenListener: (() => void) | undefined;
 let removeMarkdownFileChangedListener: (() => void) | undefined;
-let removeToggleEditorShortcutListener: (() => void) | undefined;
 let removeCloseRequestListener: (() => void) | undefined;
 let removeAppMenuCommandListener: (() => void) | undefined;
 let mermaidModalDragged = false;
@@ -528,12 +535,22 @@ const activeImageStyle = computed(() => {
   };
 });
 const isEditorForcedVisible = computed(() => currentFile.value !== null && currentDocumentKind.value !== 'markdown');
-const isEditorVisible = computed(() => (
-  isEditorForcedVisible.value
-  || (activeTab.value ? activeTab.value.editorVisible : session.value.editorVisible)
-  || !currentFile.value
-));
-const isPreviewHidden = computed(() => activeTab.value?.previewHidden ?? session.value.previewHidden);
+const activeViewState = computed<ViewState>(() => {
+  const tab = activeTab.value;
+  return tab
+    ? normalizeViewState({ viewMode: tab.viewMode, previewFullscreen: tab.previewFullscreen })
+    : { viewMode: session.value.viewMode, previewFullscreen: false };
+});
+const viewContext = computed<ViewContext>(() => ({
+  hasDocument: currentFile.value !== null,
+  hasPreview: hasPreviewPane.value,
+  editorForced: isEditorForcedVisible.value,
+}));
+const effectiveView = computed(() => resolveEffectiveView(activeViewState.value, viewContext.value));
+const isEditorVisible = computed(() => effectiveView.value.editorVisible);
+const isPreviewHidden = computed(() => effectiveView.value.previewHidden);
+const isPreviewFullscreen = computed(() => effectiveView.value.previewFullscreen);
+const isReaderMode = computed(() => effectiveView.value.readerMode);
 const editorColumnWidth = computed(() => activeTab.value?.editorWidth ?? session.value.editorWidth);
 const isPreviewSearchMode = computed(() => (
   editorSearchVisible.value
@@ -742,19 +759,19 @@ const gridStyle = computed(() => {
     };
   }
 
-  if (isPreviewFullscreen.value) {
+  if (effectiveView.value.displayMode === 'preview-fullscreen') {
     return {
       gridTemplateColumns: `${tocColumnWidth.value}px ${isTocPanelCollapsed.value ? 0 : 6}px minmax(0, 1fr) 6px 0`,
     };
   }
 
-  if (!isEditorVisible.value) {
+  if (effectiveView.value.layoutMode === 'preview') {
     return {
       gridTemplateColumns: `${tocColumnWidth.value}px ${isTocPanelCollapsed.value ? 0 : 6}px 0 0 minmax(0, 1fr)`,
     };
   }
 
-  if (isPreviewHidden.value) {
+  if (effectiveView.value.layoutMode === 'editor') {
     return {
       gridTemplateColumns: `${tocColumnWidth.value}px ${isTocPanelCollapsed.value ? 0 : 6}px minmax(0, 1fr) 6px 0`,
     };
@@ -1076,7 +1093,7 @@ async function activateBookmark(bookmark: MarkdownBookmark | null = selectedBook
 
   await nextTick();
   if (!isEditorVisible.value) {
-    persistSession({ editorVisible: true, previewHidden: false });
+    persistViewState(toggleEditorView(activeViewState.value));
     await nextTick();
   }
   editor.value?.setCursorPosition(bookmark);
@@ -1288,9 +1305,6 @@ function syncActiveTabState(): void {
   tab.cursorPosition = editor.value?.getCursorPosition() ?? tab.cursorPosition;
   tab.activeHeadingId = activeHeadingId.value;
   tab.collapsedHeadingIds = Array.from(collapsedHeadingIds.value);
-  tab.editorVisible = isEditorVisible.value;
-  tab.previewHidden = isPreviewHidden.value;
-  tab.previewFullscreen = hasPreviewPane.value && isPreviewFullscreen.value;
 }
 
 function serializedOpenTabs(): MarkdownSession['tabs'] {
@@ -1305,8 +1319,7 @@ function serializedOpenTabs(): MarkdownSession['tabs'] {
     cursorPosition: { ...tab.cursorPosition },
     activeHeadingId: tab.activeHeadingId,
     collapsedHeadingIds: [...tab.collapsedHeadingIds],
-    editorVisible: tab.editorVisible,
-    previewHidden: tab.previewHidden,
+    viewMode: tab.viewMode,
     previewFullscreen: tab.previewFullscreen,
     editorWidth: tab.editorWidth,
     content: tab.file.path ? undefined : tab.source,
@@ -1362,40 +1375,44 @@ function documentKindForFile(file: MarkdownFile): DocumentKind {
   return documentKindFromFileName(file.path ?? file.name);
 }
 
-function forcedEditorPatchForFile(file: MarkdownFile): Partial<MarkdownSession> {
-  return documentKindForFile(file) === 'markdown' ? {} : { editorVisible: true };
+function effectiveViewStateForFile(file: MarkdownFile, state: ViewState): ViewState {
+  const kind = documentKindForFile(file);
+  const effective = resolveEffectiveView(state, {
+    hasDocument: true,
+    hasPreview: isPreviewableDocumentKind(kind),
+    editorForced: kind !== 'markdown',
+  });
+  return {
+    viewMode: effective.layoutMode,
+    previewFullscreen: effective.previewFullscreen,
+  };
 }
 
-function tabViewStateForFile(file: MarkdownFile): Pick<OpenTab, 'editorVisible' | 'previewHidden' | 'previewFullscreen' | 'editorWidth'> {
-  const fileHasPreview = isPreviewableDocumentKind(documentKindForFile(file));
-  const editorVisible = documentKindForFile(file) === 'markdown'
-    ? session.value.editorVisible
-    : true;
+function tabViewStateForFile(
+  file: MarkdownFile,
+  baseState: ViewState = { viewMode: session.value.viewMode, previewFullscreen: false },
+): Pick<OpenTab, 'viewMode' | 'previewFullscreen' | 'editorWidth'> {
   return {
-    editorVisible,
-    previewHidden: fileHasPreview ? session.value.previewHidden : true,
-    previewFullscreen: false,
+    ...effectiveViewStateForFile(file, baseState),
     editorWidth: session.value.editorWidth,
   };
 }
 
-function applyActiveTabViewState(
-  patch: Partial<Pick<OpenTab, 'editorVisible' | 'previewHidden' | 'previewFullscreen'>>,
-): void {
+function persistViewState(nextState: ViewState, options: { deferred?: boolean } = {}): void {
+  const state: ViewState = {
+    viewMode: nextState.viewMode,
+    previewFullscreen: nextState.previewFullscreen && hasPreviewPane.value,
+  };
   const tab = activeTab.value;
   if (tab) {
-    if (patch.editorVisible !== undefined) {
-      tab.editorVisible = isEditorForcedVisible.value ? true : patch.editorVisible;
-    }
-    if (patch.previewHidden !== undefined) {
-      tab.previewHidden = patch.previewHidden;
-    }
-    if (patch.previewFullscreen !== undefined) {
-      tab.previewFullscreen = hasPreviewPane.value && patch.previewFullscreen;
-      isPreviewFullscreen.value = tab.previewFullscreen;
-    }
-  } else if (patch.previewFullscreen !== undefined) {
-    isPreviewFullscreen.value = hasPreviewPane.value && patch.previewFullscreen;
+    tab.viewMode = state.viewMode;
+    tab.previewFullscreen = state.previewFullscreen;
+  }
+  session.value = mergeSession(session.value, { viewMode: state.viewMode });
+  if (options.deferred) {
+    scheduleSessionSave();
+  } else {
+    saveSessionNow();
   }
 }
 
@@ -1423,8 +1440,7 @@ function cloneableSession(snapshot?: MarkdownSession): MarkdownSession {
       cursorPosition: { ...tab.cursorPosition },
       activeHeadingId: tab.activeHeadingId,
       collapsedHeadingIds: [...tab.collapsedHeadingIds],
-      editorVisible: tab.editorVisible,
-      previewHidden: tab.previewHidden,
+      viewMode: tab.viewMode,
       previewFullscreen: tab.previewFullscreen,
       editorWidth: tab.editorWidth,
       content: tab.content,
@@ -1440,8 +1456,7 @@ function cloneableSession(snapshot?: MarkdownSession): MarkdownSession {
     scrollTop: normalized.scrollTop,
     tocWidth: normalized.tocWidth,
     editorWidth: normalized.editorWidth,
-    previewHidden: normalized.previewHidden,
-    editorVisible: normalized.editorVisible,
+    viewMode: normalized.viewMode,
     editorPreferences: {
       autoSuggestionsEnabled: normalized.editorPreferences.autoSuggestionsEnabled,
       vimEnabled: normalized.editorPreferences.vimEnabled,
@@ -2457,10 +2472,6 @@ function findHeadingNode(nodes: HeadingNode[], id: string): HeadingNode | null {
 }
 
 function persistSession(patch: Partial<MarkdownSession>, options: { deferred?: boolean } = {}): void {
-  applyActiveTabViewState({
-    editorVisible: patch.editorVisible,
-    previewHidden: patch.previewHidden,
-  });
   session.value = mergeSession(session.value, patch);
   if (options.deferred) {
     scheduleSessionSave();
@@ -2665,9 +2676,12 @@ function activateTab(tabId: string, options: { syncPersist?: boolean } = {}): vo
   currentFile.value = tab.file;
   source.value = tab.source;
   lastSavedContent.value = tab.lastSavedContent;
-  isPreviewFullscreen.value = hasPreviewPane.value && tab.previewFullscreen;
   status.value = tab.file.path ?? '未保存的新文档';
   selectedAssetPath.value = '';
+  const tabViewState = effectiveViewStateForFile(tab.file, {
+    viewMode: tab.viewMode,
+    previewFullscreen: tab.previewFullscreen,
+  });
   persistTabSession({
     filePath: tab.file.path,
     activeTabId: tab.id,
@@ -2675,9 +2689,7 @@ function activateTab(tabId: string, options: { syncPersist?: boolean } = {}): vo
       ? addFileScrollPosition(session.value.fileScrollPositions, tab.file.path, tab.scrollTop)
       : session.value.fileScrollPositions,
     scrollTop: tab.scrollTop,
-    editorVisible: tab.editorVisible,
-    previewHidden: tab.previewHidden,
-    ...forcedEditorPatchForFile(tab.file),
+    viewMode: tabViewState.viewMode,
   }, { syncActive: false, syncPersist: options.syncPersist });
   void refreshImageAssets(tab.file.path ?? undefined);
   scheduleActiveTabRestore(tab.id, { focus: true });
@@ -2690,17 +2702,16 @@ function setFile(file: MarkdownFile, scrollTop = 0, options: { external?: boolea
   const rememberedScrollTop = options.external ? 0 : rememberedFileScrollTop(normalizedFile.path);
   let nextScrollTop = requestedScrollTop > 0 ? requestedScrollTop : rememberedScrollTop ?? requestedScrollTop;
   if (options.external) {
-    session.value = mergeSession(session.value, {
-      editorVisible: false,
-      previewHidden: false,
-      scrollTop: 0,
-    });
-    isPreviewFullscreen.value = false;
+    session.value = mergeSession(session.value, { scrollTop: 0 });
   }
-  session.value = mergeSession(session.value, forcedEditorPatchForFile(normalizedFile));
   syncActiveTabState();
   const tabId = normalizedFile.path ? tabIdForPath(normalizedFile.path) : nextDraftId();
   const existing = openTabs.value.find((tab) => tab.id === tabId);
+  const incomingBaseState: ViewState = {
+    viewMode: options.external ? 'preview' : session.value.viewMode,
+    previewFullscreen: false,
+  };
+  let activeTabViewState = effectiveViewStateForFile(normalizedFile, incomingBaseState);
   if (existing) {
     nextScrollTop = options.external ? 0 : existing.scrollTop;
     existing.file = normalizedFile;
@@ -2714,9 +2725,13 @@ function setFile(file: MarkdownFile, scrollTop = 0, options: { external?: boolea
       existing.cursorPosition = { lineNumber: 1, column: 1 };
       existing.activeHeadingId = '';
       existing.collapsedHeadingIds = [];
-      existing.editorVisible = false;
-      existing.previewHidden = false;
+      existing.viewMode = activeTabViewState.viewMode;
       existing.previewFullscreen = false;
+    } else {
+      activeTabViewState = effectiveViewStateForFile(normalizedFile, {
+        viewMode: existing.viewMode,
+        previewFullscreen: existing.previewFullscreen,
+      });
     }
   } else {
     openTabs.value.push({
@@ -2731,9 +2746,10 @@ function setFile(file: MarkdownFile, scrollTop = 0, options: { external?: boolea
       cursorPosition: { lineNumber: 1, column: 1 },
       activeHeadingId: '',
       collapsedHeadingIds: [],
-      ...tabViewStateForFile(normalizedFile),
+      ...tabViewStateForFile(normalizedFile, incomingBaseState),
     });
   }
+  session.value = mergeSession(session.value, { viewMode: activeTabViewState.viewMode });
   beginDocumentScrollRestore();
   activeViewRevision += 1;
   activeTabId.value = tabId;
@@ -2746,7 +2762,6 @@ function setFile(file: MarkdownFile, scrollTop = 0, options: { external?: boolea
   currentFile.value = normalizedFile;
   source.value = normalizedFile.content;
   lastSavedContent.value = normalizedFile.content;
-  isPreviewFullscreen.value = hasPreviewPane.value && (activeTab.value?.previewFullscreen ?? false);
   if (options.persist !== false) {
     persistOpenedFile(normalizedFile, nextScrollTop, tabId);
   }
@@ -3245,8 +3260,7 @@ function createNewMarkdownTab(content = '', name?: string): void {
     cursorPosition: { lineNumber: 1, column: 1 },
     activeHeadingId: '',
     collapsedHeadingIds: [],
-    editorVisible: true,
-    previewHidden: true,
+    viewMode: 'editor',
     previewFullscreen: false,
     editorWidth: session.value.editorWidth,
   };
@@ -3260,9 +3274,8 @@ function createNewMarkdownTab(content = '', name?: string): void {
   lastSavedContent.value = tab.lastSavedContent;
   selectedAssetPath.value = '';
   imageAssets.value = [];
-  isPreviewFullscreen.value = false;
   status.value = '未保存的新 Markdown 文件';
-  persistTabSession({ editorVisible: true, previewHidden: true }, { syncActive: false, syncPersist: true });
+  persistTabSession({ viewMode: 'editor' }, { syncActive: false, syncPersist: true });
   scheduleActiveTabRestore(tab.id);
   void renderMermaid();
 }
@@ -4719,7 +4732,7 @@ async function navigateToSearchResult(match: FileSearchMatch): Promise<void> {
 
   await nextTick();
   if (!isEditorVisible.value) {
-    persistSession({ editorVisible: true, previewHidden: false });
+    persistViewState(toggleEditorView(activeViewState.value));
     await nextTick();
   }
   editor.value?.setCursorPosition({ lineNumber: match.lineNumber, column: match.column });
@@ -4737,12 +4750,6 @@ function showEditorSearch(searchText = selectedEditorText()): void {
   editorSearchVisible.value = true;
   if (searchText) {
     editorSearch.value = searchText;
-  }
-  if (!isEditorVisible.value && isPreviewHidden.value) {
-    persistSession({
-      editorVisible: true,
-      previewHidden: false,
-    });
   }
   void nextTick(() => {
     editorSearchInput.value?.focus();
@@ -4898,16 +4905,17 @@ async function onVimCommand(command: VimCommand): Promise<void> {
 
 function toggleEditor(): void {
   if (isEditorForcedVisible.value) {
-    persistSession({ editorVisible: true });
+    persistViewState({
+      viewMode: effectiveView.value.layoutMode,
+      previewFullscreen: effectiveView.value.previewFullscreen,
+    });
     status.value = `${currentDocumentLabel.value} 文件始终使用编辑器模式`;
     return;
   }
 
-  const willShowEditor = !isEditorVisible.value;
-  persistSession({
-    editorVisible: willShowEditor,
-    previewHidden: false,
-  });
+  const nextState = toggleEditorView(activeViewState.value);
+  const willShowEditor = nextState.viewMode !== 'preview';
+  persistViewState(nextState);
   if (willShowEditor) {
     void nextTick(() => {
       syncScroll('preview', false);
@@ -4925,10 +4933,7 @@ function togglePreview(): void {
   }
 
   const willShowPreview = isPreviewHidden.value;
-  persistSession({
-    previewHidden: !isPreviewHidden.value,
-    editorVisible: true,
-  });
+  persistViewState(togglePreviewView(activeViewState.value));
   if (willShowPreview) {
     void nextTick(() => {
       syncScroll('editor', false);
@@ -4943,11 +4948,7 @@ function togglePreviewFullscreen(): void {
   if (!hasPreviewPane.value) {
     return;
   }
-  applyActiveTabViewState({ previewFullscreen: !isPreviewFullscreen.value });
-  persistTabSession({
-    editorVisible: isEditorVisible.value,
-    previewHidden: isPreviewHidden.value,
-  });
+  persistViewState(togglePreviewFullscreenView(activeViewState.value, hasPreviewPane.value));
   void nextTick(updateScrollBackToTopVisibility);
 }
 
@@ -5349,13 +5350,18 @@ function onKeyDown(event: KeyboardEvent): void {
     event.preventDefault();
     void refreshCurrentFile();
   }
-  if (key === 'p') {
-    event.preventDefault();
-    togglePreview();
-  }
-  if (key === 'e') {
-    event.preventDefault();
-    toggleEditor();
+  if (!event.altKey && !event.shiftKey) {
+    const shortcutCode = event.code || `Key${key.toUpperCase()}`;
+    if (shortcutCode === 'KeyP') {
+      event.preventDefault();
+      togglePreview();
+      return;
+    }
+    if (shortcutCode === 'KeyE') {
+      event.preventDefault();
+      toggleEditor();
+      return;
+    }
   }
 }
 
@@ -5991,7 +5997,9 @@ watch(previewHtml, async () => {
 
 watch(() => [currentDocumentKind.value, currentFile.value?.path ?? null] as const, () => {
   if (!hasPreviewPane.value) {
-    applyActiveTabViewState({ previewFullscreen: false });
+    if (activeTab.value) {
+      activeTab.value.previewFullscreen = false;
+    }
     htmlPreviewSrc.value = '';
     return;
   }
@@ -6059,14 +6067,19 @@ async function restoreSessionTabs(startupSession: MarkdownSession): Promise<bool
   const restoredTabs = (await Promise.all(savedTabs.map(async (tab) => {
     if (!tab.filePath) {
       const content = tab.content ?? '';
+      const file: MarkdownFile = {
+        path: null,
+        name: tab.name,
+        content,
+        encoding: normalizeTextEncoding(tab.encoding),
+      };
+      const viewState = effectiveViewStateForFile(file, {
+        viewMode: tab.viewMode,
+        previewFullscreen: tab.previewFullscreen,
+      });
       return {
         id: tab.id,
-        file: {
-          path: null,
-          name: tab.name,
-          content,
-          encoding: normalizeTextEncoding(tab.encoding),
-        },
+        file,
         source: content,
         lastSavedContent: tab.lastSavedContent ?? '',
         scrollTop: tab.scrollTop,
@@ -6076,14 +6089,16 @@ async function restoreSessionTabs(startupSession: MarkdownSession): Promise<bool
         cursorPosition: { ...tab.cursorPosition },
         activeHeadingId: tab.activeHeadingId,
         collapsedHeadingIds: [...tab.collapsedHeadingIds],
-        editorVisible: tab.editorVisible,
-        previewHidden: tab.previewHidden,
-        previewFullscreen: tab.previewFullscreen,
+        ...viewState,
         editorWidth: tab.editorWidth ?? session.value.editorWidth,
       } satisfies OpenTab;
     }
     const file = await readSessionTabFile(tab);
     if (file) {
+      const viewState = effectiveViewStateForFile(file, {
+        viewMode: tab.viewMode,
+        previewFullscreen: tab.previewFullscreen,
+      });
       return {
         id: file.path ? tabIdForPath(file.path) : tab.id,
         file,
@@ -6096,9 +6111,7 @@ async function restoreSessionTabs(startupSession: MarkdownSession): Promise<bool
         cursorPosition: { ...tab.cursorPosition },
         activeHeadingId: tab.activeHeadingId,
         collapsedHeadingIds: [...tab.collapsedHeadingIds],
-        editorVisible: tab.editorVisible,
-        previewHidden: tab.previewHidden,
-        previewFullscreen: tab.previewFullscreen,
+        ...viewState,
         editorWidth: tab.editorWidth ?? session.value.editorWidth,
       } satisfies OpenTab;
     }
@@ -6128,7 +6141,6 @@ async function restoreSessionTabs(startupSession: MarkdownSession): Promise<bool
   currentFile.value = active.file;
   source.value = active.source;
   lastSavedContent.value = active.lastSavedContent;
-  isPreviewFullscreen.value = hasPreviewPane.value && active.previewFullscreen;
   const unavailableTabs = savedTabs.filter((savedTab) => savedTab.filePath
     && !restoredTabs.some((tab) => tab.id === savedTab.id || tab.file.path === savedTab.filePath));
   sessionRestorePendingTabs = unavailableTabs;
@@ -6152,8 +6164,7 @@ async function restoreSessionTabs(startupSession: MarkdownSession): Promise<bool
       cursorPosition: { ...tab.cursorPosition },
       activeHeadingId: tab.activeHeadingId,
       collapsedHeadingIds: [...tab.collapsedHeadingIds],
-      editorVisible: tab.editorVisible,
-      previewHidden: tab.previewHidden,
+      viewMode: tab.viewMode,
       previewFullscreen: tab.previewFullscreen,
       editorWidth: tab.editorWidth,
       content: tab.file.path ? undefined : tab.source,
@@ -6167,9 +6178,7 @@ async function restoreSessionTabs(startupSession: MarkdownSession): Promise<bool
     activeTabId: active.id,
     recentFiles: protectOpenFilesInRecentFiles(session.value.recentFiles, restoredSessionTabs),
     scrollTop: active.scrollTop,
-    editorVisible: active.editorVisible,
-    previewHidden: active.previewHidden,
-    ...forcedEditorPatchForFile(active.file),
+    viewMode: active.viewMode,
   });
   void refreshImageAssets(active.file.path ?? undefined);
   scheduleActiveTabRestore(active.id);
@@ -6194,7 +6203,6 @@ onMounted(async () => {
   });
   removeExternalOpenListener = bridge?.onExternalMarkdownFile(queueMarkdownOpenRequest);
   removeMarkdownFileChangedListener = bridge?.onMarkdownFileChanged(onMarkdownFileChanged);
-  removeToggleEditorShortcutListener = bridge?.onToggleEditorShortcut(toggleEditor);
   removeCloseRequestListener = bridge?.onCloseRequest(requestApplicationClose);
   removeAppMenuCommandListener = bridge?.onAppMenuCommand?.(executeAppMenuCommand);
   const launchRequest = await bridge?.takeLaunchMarkdownFile();
@@ -6239,7 +6247,6 @@ onBeforeUnmount(() => {
   }
   removeExternalOpenListener?.();
   removeMarkdownFileChangedListener?.();
-  removeToggleEditorShortcutListener?.();
   removeCloseRequestListener?.();
   removeAppMenuCommandListener?.();
   window.removeEventListener('keydown', onKeyDown, true);
@@ -6260,7 +6267,7 @@ onBeforeUnmount(() => {
       {
         'preview-fullscreen': isPreviewFullscreen && hasPreviewPane,
         'preview-hidden': isPreviewHidden,
-        'reader-mode': !isEditorVisible,
+        'reader-mode': isReaderMode,
         'no-preview-pane': !hasPreviewPane,
         'toc-collapsed': isTocPanelCollapsed,
       },

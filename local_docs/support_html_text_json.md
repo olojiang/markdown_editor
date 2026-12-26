@@ -73,7 +73,7 @@ sequenceDiagram
     Preview->>Main: GET /preview/:id/index.html
     Preview->>Main: GET 相对 CSS/JS/图片资源
   else Text/JSON
-    App->>App: 强制 editorVisible=true，禁用预览面板
+    App->>App: 归一化 viewMode 为 editor，隐藏预览面板
   end
 ```
 
@@ -98,12 +98,13 @@ erDiagram
     string source
     string lastSavedContent
     number scrollTop
+    string viewMode
+    boolean previewFullscreen
   }
   SESSION {
     string filePath
     string activeTabId
-    boolean previewHidden
-    boolean editorVisible
+    string viewMode
   }
 ```
 
@@ -143,3 +144,4 @@ flowchart LR
 - HTML 预览服务器只绑定 `127.0.0.1`，资源路径通过 `path.resolve` 限制在当前 HTML 文件目录内，避免跨目录读取。
 - 文件关联写在 electron-builder `mac.fileAssociations` 和 `win.fileAssociations`，用于 macOS Finder 与 Windows 安装后的文件打开入口。
 - 文本读写统一使用 UTF-8。
+- 会话持久化使用规范化的 `viewMode`（`editor` / `split` / `preview`）和 `previewFullscreen`；旧会话中的 `editorVisible` / `previewHidden` 会在渲染进程归一化时自动迁移，非法组合不会产生空白视图。

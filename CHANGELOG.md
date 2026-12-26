@@ -4,6 +4,9 @@
 
 ### Changed
 
+- **Canonical view state**: replaced per-tab `editorVisible` / `previewHidden` flags with a single `viewMode` (`editor` / `split` / `preview`) plus `previewFullscreen`. Legacy session files and flags are migrated automatically in the renderer, and Electron main preserves view fields during session normalization.
+- **Deterministic fullscreen exits**: exiting fullscreen preview with `Cmd/Ctrl+E` goes to split and with `Cmd/Ctrl+P` goes to editor-only; `F11` restores the previous base layout. Entering fullscreen from editor-only no longer applies `preview-hidden`.
+- **View shortcut handling**: `Cmd/Ctrl+E` and `Cmd/Ctrl+P` now ignore Alt/Shift-modified chords and match via `event.code` for macOS keyboard-layout compatibility. Removed the duplicate Electron `before-input-event` Cmd+E IPC path in favor of menu accelerators and renderer keydown.
 - **Mermaid fullscreen fit**: enlarged Mermaid diagrams now scale to fill the available fullscreen viewport while preserving aspect ratio, instead of being capped at 1120px.
 - **Tab bar overflow handling**: tabs now shrink from 120px down to 72px (64px inside groups) before overflowing. When they still overflow, the native horizontal scrollbar is hidden and replaced with icon-only left/right scroll buttons, an all-tabs menu, wheel horizontal scrolling, and automatic scrolling of the active tab into view.
 - Tab close controls now use an SVG icon button with hover and focus states.

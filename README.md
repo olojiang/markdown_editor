@@ -4,7 +4,7 @@ A desktop Markdown document reader/editor built with Electron + Vue 3 + TypeScri
 
 ## Highlights
 
-- **Multi-tab editing** with per-tab view state: each tab independently remembers editor/preview visibility, editor width, and scroll positions.
+- **Multi-tab editing** with per-tab view state: each tab independently remembers its view mode (`editor` / `split` / `preview`), preview fullscreen state, editor width, and scroll positions.
 - **Live preview** for Markdown and HTML with bidirectional scroll sync, code syntax highlighting, and Mermaid diagram rendering.
 - **Markdown formatting shortcuts**: 11 keyboard shortcuts for headings, bold, italic, quote, code, and lists, plus a format toolbar.
 - **Full-text file search** across opened tabs or a folder on disk, powered by ripgrep with fallback.
@@ -125,9 +125,10 @@ A format toolbar (heading dropdown, bold, italic, quote, code, lists, insert lin
 
 - Live Markdown rendering (markdown-it with linkify, typographer, and preserved source line breaks).
 - Preview zoom: `Cmd/Ctrl++` / `Cmd/Ctrl+-` / `Cmd/Ctrl+0` (70%–160%).
-- Fullscreen preview mode (`F11`).
-- Hide/show preview: `Cmd/Ctrl+P`.
-- Reading/editing toggle: `Cmd/Ctrl+E`.
+- Three view modes: editor-only, split, and preview-only (Text/JSON documents are always editor-only).
+- Toggle editor panel: `Cmd/Ctrl+E` (preview-only ↔ split; editor-only → preview-only).
+- Toggle preview panel: `Cmd/Ctrl+P` (editor-only ↔ split; preview-only → editor-only).
+- Fullscreen preview overlay (`F11`) preserves the base layout mode on exit. `Cmd/Ctrl+E` exits fullscreen to split and `Cmd/Ctrl+P` exits fullscreen to editor-only.
 - Bidirectional editor–preview scroll sync.
 - Scroll-to-top button.
 - External links open in system browser.
@@ -143,7 +144,7 @@ A format toolbar (heading dropdown, bold, italic, quote, code, lists, insert lin
 - Three-column: TOC (left), editor (middle), preview (right).
 - Resizable TOC column (180–520px), toggle with `Cmd/Ctrl+Opt/Alt+Shift+B`.
 - Resizable editor column (320–1200px), remembered per tab.
-- Collapsible TOC, hideable preview, fullscreen preview, reader mode.
+- Collapsible TOC, three view modes (editor-only, split, preview-only), fullscreen preview overlay, reader mode.
 
 ### Themes
 
@@ -169,13 +170,13 @@ A format toolbar (heading dropdown, bold, italic, quote, code, lists, insert lin
 | `Cmd/Ctrl+F` | Search/replace in editor |
 | `Cmd/Ctrl+G` | Find next |
 | `Cmd/Ctrl+Shift+F` | File search (sidebar) |
-| `Cmd/Ctrl+E` | Toggle reading/editing mode |
+| `Cmd/Ctrl+E` | Toggle editor panel (preview-only ↔ split; editor-only → preview-only) |
 | `Cmd/Ctrl+B` | Bookmark manager |
 | `Cmd/Ctrl+Shift+B` | Toggle bookmark |
-| `Cmd/Ctrl+P` | Show/hide preview |
+| `Cmd/Ctrl+P` | Toggle preview panel (editor-only ↔ split; preview-only → editor-only) |
 | `Cmd/Ctrl+Opt/Alt+Shift+B` | Toggle TOC panel |
 | `Cmd/Ctrl++` / `-` / `0` | Preview zoom in/out/reset |
-| `F11` | Fullscreen preview toggle |
+| `F11` | Toggle fullscreen preview overlay |
 | `Cmd/Ctrl+K` | Insert link |
 | `Cmd/Ctrl+Alt+T` | Insert table |
 | `Cmd/Ctrl+Shift+H` | Export HTML |

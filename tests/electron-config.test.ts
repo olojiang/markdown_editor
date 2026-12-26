@@ -193,7 +193,9 @@ describe('Electron build configuration', () => {
     expect(mainSource).toContain("let launchMarkdownPathConsumed = false;");
     expect(mainSource).toContain("launchMarkdownPathConsumed ? null : markdownPathFromArgv(process.argv)");
     expect(mainSource).toContain("window.webContents.on('before-input-event'");
-    expect(mainSource).toContain("'markdown:toggle-editor-shortcut'");
+    expect(mainSource).not.toContain('markdown:toggle-editor-shortcut');
+    expect(mainSource).toContain("commandMenuItem('阅读/编辑模式', 'toggle-editor', 'CmdOrCtrl+E')");
+    expect(mainSource).toContain("commandMenuItem('显示/隐藏预览', 'toggle-preview', 'CmdOrCtrl+P')");
     expect(mainSource).toContain('buildApplicationMenu');
     expect(mainSource).toContain("label: '文件'");
     expect(mainSource).toContain("label: '插入'");
@@ -202,7 +204,7 @@ describe('Electron build configuration', () => {
     expect(preloadSource).toContain("ipcRenderer.on('app:menu-command'");
     expect(preloadSource).toContain("ipcRenderer.sendSync('session:save-sync'");
     expect(preloadSource).toContain("notifyReadyForExternalOpen");
-    expect(preloadSource).toContain("ipcRenderer.on('markdown:toggle-editor-shortcut'");
+    expect(preloadSource).not.toContain('markdown:toggle-editor-shortcut');
     expect(preloadSource).toContain("ipcRenderer.invoke('app:open-external-link'");
     expect(preloadSource).toContain("ipcRenderer.invoke('html-preview:url'");
   });

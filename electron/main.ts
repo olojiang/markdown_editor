@@ -27,23 +27,26 @@ import {
   renameDocumentFile,
   supportedDocumentExtensions,
 } from './file-operations';
+import { persistedViewFields, type SessionViewFields } from './session-view-fields';
 
 const maxRecentFiles = 200;
 
-interface MarkdownSession {
+interface MarkdownSessionTab extends SessionViewFields {
+  id: string;
   filePath: string | null;
-  tabs: {
-    id: string;
-    filePath: string | null;
-    name: string;
-    scrollTop: number;
-    editorScrollTop: number;
-    previewScrollTop: number;
-    tocScrollTop: number;
-    content?: string;
-    lastSavedContent?: string;
-    encoding?: TextEncoding;
-  }[];
+  name: string;
+  scrollTop: number;
+  editorScrollTop: number;
+  previewScrollTop: number;
+  tocScrollTop: number;
+  content?: string;
+  lastSavedContent?: string;
+  encoding?: TextEncoding;
+}
+
+interface MarkdownSession extends SessionViewFields {
+  filePath: string | null;
+  tabs: MarkdownSessionTab[];
   activeTabId: string | null;
   bookmarks: MarkdownBookmark[];
   bookmarkViewMode: 'all' | 'current';
@@ -53,8 +56,6 @@ interface MarkdownSession {
   scrollTop: number;
   tocWidth: number;
   editorWidth: number;
-  previewHidden: boolean;
-  editorVisible: boolean;
   theme: 'light' | 'dark' | 'eye';
 }
 
@@ -458,8 +459,7 @@ function createDefaultSession(): MarkdownSession {
     scrollTop: 0,
     tocWidth: 260,
     editorWidth: 560,
-    previewHidden: false,
-    editorVisible: false,
+    viewMode: 'preview',
     theme: 'light',
   };
 }
@@ -671,7 +671,7 @@ function normalizeSessionTabs(tabs: unknown): MarkdownSession['tabs'] {
     if (!tab || typeof tab !== 'object') {
       return [];
     }
-    const candidate = tab as Partial<MarkdownSession['tabs'][number]>;
+    const candidate = tab as Partial<MarkdownSessionTab>;
     if (candidate.filePath !== null && typeof candidate.filePath !== 'string') {
       return [];
     }
@@ -685,6 +685,7 @@ function normalizeSessionTabs(tabs: unknown): MarkdownSession['tabs'] {
     const fallbackName = candidate.filePath ? path.basename(candidate.filePath) : '未命名.md';
     const scrollTop = normalizeScrollTop(candidate.scrollTop);
     return [{
+      ...persistedViewFields(candidate),
       id,
       filePath: candidate.filePath ?? null,
       name: typeof candidate.name === 'string' ? candidate.name : fallbackName,
@@ -731,8 +732,7 @@ function normalizeParsedSession(parsed: Partial<MarkdownSession>): MarkdownSessi
     scrollTop: typeof parsed.scrollTop === 'number' ? parsed.scrollTop : 0,
     tocWidth: typeof parsed.tocWidth === 'number' ? parsed.tocWidth : 260,
     editorWidth: typeof parsed.editorWidth === 'number' ? parsed.editorWidth : 560,
-    previewHidden: parsed.previewHidden === true,
-    editorVisible: parsed.editorVisible === true,
+    ...persistedViewFields(parsed),
     theme: normalizeTheme(parsed.theme),
   };
 }
@@ -1975,15 +1975,6 @@ async function createWindow(): Promise<void> {
       event.preventDefault();
       window.webContents.toggleDevTools();
       return;
-    }
-    if (
-      input.type === 'keyDown'
-      && input.key.toLowerCase() === 'e'
-      && (input.meta || input.control)
-      && !input.alt
-    ) {
-      event.preventDefault();
-      window.webContents.send('markdown:toggle-editor-shortcut');
     }
   });
   window.webContents.setWindowOpenHandler(({ url }) => {

@@ -68,11 +68,6 @@ contextBridge.exposeInMainWorld('markdownBridge', {
     ipcRenderer.on('markdown:file-changed', listener);
     return () => ipcRenderer.removeListener('markdown:file-changed', listener);
   },
-  onToggleEditorShortcut: (callback: () => void) => {
-    const listener = () => callback();
-    ipcRenderer.on('markdown:toggle-editor-shortcut', listener);
-    return () => ipcRenderer.removeListener('markdown:toggle-editor-shortcut', listener);
-  },
   onCloseRequest: (callback: () => void) => {
     const listener = () => callback();
     ipcRenderer.on('app:close-request', listener);
@@ -141,6 +136,8 @@ contextBridge.exposeInMainWorld('markdownBridge', {
       editorScrollTop: number;
       previewScrollTop: number;
       tocScrollTop: number;
+      viewMode?: 'editor' | 'split' | 'preview';
+      previewFullscreen?: boolean;
       content?: string;
       lastSavedContent?: string;
       encoding?: string;
@@ -167,8 +164,7 @@ contextBridge.exposeInMainWorld('markdownBridge', {
     scrollTop: number;
     tocWidth: number;
     editorWidth: number;
-    previewHidden: boolean;
-    editorVisible: boolean;
+    viewMode?: 'editor' | 'split' | 'preview';
     theme: 'light' | 'dark' | 'eye';
   }) =>
     ipcRenderer.invoke('session:save', session),
@@ -182,6 +178,8 @@ contextBridge.exposeInMainWorld('markdownBridge', {
       editorScrollTop: number;
       previewScrollTop: number;
       tocScrollTop: number;
+      viewMode?: 'editor' | 'split' | 'preview';
+      previewFullscreen?: boolean;
       content?: string;
       lastSavedContent?: string;
       encoding?: string;
@@ -208,8 +206,7 @@ contextBridge.exposeInMainWorld('markdownBridge', {
     scrollTop: number;
     tocWidth: number;
     editorWidth: number;
-    previewHidden: boolean;
-    editorVisible: boolean;
+    viewMode?: 'editor' | 'split' | 'preview';
     theme: 'light' | 'dark' | 'eye';
   }) => ipcRenderer.sendSync('session:save-sync', session),
   quitApp: () => ipcRenderer.invoke('app:quit'),

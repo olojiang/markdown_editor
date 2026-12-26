@@ -4,6 +4,13 @@ import {
   type EditorPreferences,
 } from '@/renderer/lib/editorConfig';
 import { normalizeTabGroups, type TabGroup } from '@/renderer/lib/tab-groups';
+import {
+  DEFAULT_VIEW_STATE,
+  normalizeViewState,
+  type LegacyViewFlags,
+  type ViewMode,
+  type ViewState,
+} from '@/renderer/lib/view-mode';
 
 export type ThemeMode = 'light' | 'dark' | 'eye';
 export type BookmarkViewMode = 'all' | 'current';
@@ -40,8 +47,7 @@ export interface MarkdownSessionTab {
   cursorPosition: EditorCursorPosition;
   activeHeadingId: string;
   collapsedHeadingIds: string[];
-  editorVisible: boolean;
-  previewHidden: boolean;
+  viewMode: ViewMode;
   previewFullscreen: boolean;
   editorWidth?: number;
   content?: string;
@@ -75,8 +81,7 @@ export interface MarkdownSession {
   scrollTop: number;
   tocWidth: number;
   editorWidth: number;
-  previewHidden: boolean;
-  editorVisible: boolean;
+  viewMode: ViewMode;
   editorPreferences: EditorPreferences;
   theme: ThemeMode;
 }
@@ -95,8 +100,7 @@ export function createDefaultSession(): MarkdownSession {
     scrollTop: 0,
     tocWidth: 260,
     editorWidth: 560,
-    previewHidden: false,
-    editorVisible: false,
+    viewMode: DEFAULT_VIEW_STATE.viewMode,
     editorPreferences: { ...defaultEditorPreferences },
     theme: 'light',
   };
@@ -390,8 +394,12 @@ export function tabIdForPath(filePath: string): string {
 
 export function normalizeSessionTabs(
   tabs: unknown,
-  defaults: Partial<Pick<MarkdownSessionTab, 'editorVisible' | 'previewHidden'>> = {},
+  defaults: Partial<ViewState> & LegacyViewFlags = {},
 ): MarkdownSessionTab[] {
+  const fallbackView = normalizeViewState(defaults, {
+    viewMode: DEFAULT_VIEW_STATE.viewMode,
+    previewFullscreen: false,
+  });
   if (!Array.isArray(tabs)) {
     return [];
   }
@@ -414,12 +422,7 @@ export function normalizeSessionTabs(
     seen.add(id);
     const fallbackName = candidate.filePath?.split(/[\\/]/).pop() ?? '未命名.md';
     const scrollTop = normalizeScrollTop(candidate.scrollTop);
-    const editorVisible = typeof candidate.editorVisible === 'boolean'
-      ? candidate.editorVisible
-      : defaults.editorVisible === true;
-    const previewHidden = typeof candidate.previewHidden === 'boolean'
-      ? candidate.previewHidden
-      : defaults.previewHidden === true;
+    const viewState = normalizeViewState(candidate, fallbackView);
     return [{
       id,
       filePath: candidate.filePath ?? null,
@@ -431,9 +434,8 @@ export function normalizeSessionTabs(
       cursorPosition: normalizeCursorPosition(candidate.cursorPosition),
       activeHeadingId: typeof candidate.activeHeadingId === 'string' ? candidate.activeHeadingId : '',
       collapsedHeadingIds: normalizeHeadingIds(candidate.collapsedHeadingIds),
-      editorVisible,
-      previewHidden,
-      previewFullscreen: candidate.previewFullscreen === true,
+      viewMode: viewState.viewMode,
+      previewFullscreen: viewState.previewFullscreen,
       editorWidth: typeof candidate.editorWidth === 'number' && Number.isFinite(candidate.editorWidth)
         ? Math.max(320, Math.min(1200, Math.floor(candidate.editorWidth)))
         : undefined,
@@ -445,17 +447,15 @@ export function normalizeSessionTabs(
 }
 
 export function normalizeSession(session: Partial<MarkdownSession> | null | undefined): MarkdownSession {
-  const previewHidden = session?.previewHidden === true;
-  const editorVisible = session?.editorVisible === true;
-  const tabs = normalizeSessionTabs(session?.tabs, { editorVisible, previewHidden });
+  const viewState = normalizeViewState(session);
+  const tabs = normalizeSessionTabs(session?.tabs, { viewMode: viewState.viewMode });
   const activeTabId = typeof session?.activeTabId === 'string' && tabs.some((tab) => tab.id === session.activeTabId)
     ? session.activeTabId
     : tabs[0]?.id ?? null;
+  const defaults = createDefaultSession();
 
   return {
-    ...createDefaultSession(),
-    ...session,
-    filePath: typeof session?.filePath === 'string' ? session.filePath : null,
+    filePath: typeof session?.filePath === 'string' ? session.filePath : defaults.filePath,
     tabs,
     tabGroups: normalizeTabGroups(session?.tabGroups, tabs.map((tab) => tab.id)),
     activeTabId,
@@ -464,11 +464,10 @@ export function normalizeSession(session: Partial<MarkdownSession> | null | unde
     recentFiles: normalizeRecentFiles(session?.recentFiles),
     fileEncodings: normalizeFileEncodings(session?.fileEncodings),
     fileScrollPositions: normalizeFileScrollPositions(session?.fileScrollPositions),
-    scrollTop: typeof session?.scrollTop === 'number' ? session.scrollTop : 0,
-    tocWidth: Math.max(180, Math.min(520, typeof session?.tocWidth === 'number' ? session.tocWidth : 260)),
-    editorWidth: Math.max(320, Math.min(1200, typeof session?.editorWidth === 'number' ? session.editorWidth : 560)),
-    previewHidden,
-    editorVisible,
+    scrollTop: typeof session?.scrollTop === 'number' ? session.scrollTop : defaults.scrollTop,
+    tocWidth: Math.max(180, Math.min(520, typeof session?.tocWidth === 'number' ? session.tocWidth : defaults.tocWidth)),
+    editorWidth: Math.max(320, Math.min(1200, typeof session?.editorWidth === 'number' ? session.editorWidth : defaults.editorWidth)),
+    viewMode: viewState.viewMode,
     editorPreferences: normalizeEditorPreferences(session?.editorPreferences),
     theme: normalizeTheme(session?.theme),
   };
@@ -479,16 +478,21 @@ export function mergeSession(
   patch: Partial<MarkdownSession>,
 ): MarkdownSession {
   const normalized = normalizeSession(current);
+  const patchView = patch as Partial<MarkdownSession> & LegacyViewFlags;
+  const hasViewPatch = patchView.viewMode !== undefined
+    || patchView.editorVisible !== undefined
+    || patchView.previewHidden !== undefined;
+  const viewMode = hasViewPatch
+    ? normalizeViewState(patchView, { viewMode: normalized.viewMode, previewFullscreen: false }).viewMode
+    : normalized.viewMode;
   const tabs = patch.tabs === undefined
     ? normalized.tabs
-    : normalizeSessionTabs(patch.tabs, {
-      editorVisible: normalized.editorVisible,
-      previewHidden: normalized.previewHidden,
-    });
+    : normalizeSessionTabs(patch.tabs, { viewMode });
   const tabGroups = normalizeTabGroups(patch.tabGroups ?? normalized.tabGroups, tabs.map((tab) => tab.id));
   return {
     ...normalized,
     ...patch,
+    viewMode,
     filePath: patch.filePath === undefined ? normalized.filePath : patch.filePath,
     tabs,
     tabGroups,

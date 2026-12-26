@@ -106,8 +106,7 @@ interface MarkdownSession {
     editorScrollTop?: number;
     previewScrollTop?: number;
     tocScrollTop?: number;
-    editorVisible?: boolean;
-    previewHidden?: boolean;
+    viewMode?: 'editor' | 'split' | 'preview';
     previewFullscreen?: boolean;
     content?: string;
     lastSavedContent?: string;
@@ -142,8 +141,7 @@ interface MarkdownSession {
   scrollTop: number;
   tocWidth: number;
   editorWidth: number;
-  previewHidden: boolean;
-  editorVisible: boolean;
+  viewMode?: 'editor' | 'split' | 'preview';
   editorPreferences?: {
     autoSuggestionsEnabled?: boolean;
     vimEnabled: boolean;
@@ -197,7 +195,6 @@ interface MarkdownBridge {
   notifyReadyForExternalOpen(): Promise<void>;
   onExternalMarkdownFile(callback: (request: MarkdownOpenRequest) => void): () => void;
   onMarkdownFileChanged(callback: (file: MarkdownFile) => void): () => void;
-  onToggleEditorShortcut(callback: () => void): () => void;
   onCloseRequest(callback: () => void): () => void;
   onAppMenuCommand?(callback: (command: AppMenuCommand) => void): () => void;
   readLastMarkdownFile(): Promise<MarkdownFile | null>;
