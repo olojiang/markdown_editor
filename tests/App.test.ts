@@ -743,7 +743,10 @@ describe('App', () => {
 
     expect(window.markdownBridge?.importImageAsset).toHaveBeenCalledWith(openFile.path);
     expect(wrapper.find<HTMLTextAreaElement>('[data-testid="editor"]').element.value).toContain('![diagram](assets/images/diagram.png)');
-    expect(wrapper.find('[data-testid="asset-list"]').text()).toContain('diagram.png');
+    const assetThumb = wrapper.find('[data-testid="asset-list"] .asset-thumb');
+    expect(assetThumb.attributes('title')).toBe('diagram.png');
+    expect(assetThumb.find('img').attributes('src')).toContain('markdown-asset://local/');
+    expect(assetThumb.classes()).toContain('active');
   });
 
   it('saves pasted images into assets/images as timestamped WebP files', async () => {

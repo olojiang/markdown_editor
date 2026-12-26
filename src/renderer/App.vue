@@ -5,6 +5,7 @@ import MarkdownMonacoEditor from '@/renderer/components/MarkdownMonacoEditor.vue
 import FileTree from '@/renderer/components/FileTree.vue';
 import SearchPanel from '@/renderer/components/SearchPanel.vue';
 import TocTree from '@/renderer/components/TocTree.vue';
+import ImageAssetPicker from '@/renderer/components/ImageAssetPicker.vue';
 import {
   buildDocumentHeadingTree,
   documentKindFromFileName,
@@ -7159,17 +7160,11 @@ onBeforeUnmount(() => {
             </button>
           </div>
           <div class="asset-tools">
-            <select
+            <ImageAssetPicker
               v-model="selectedAssetPath"
-              data-testid="asset-list"
-              :disabled="imageAssets.length === 0"
-              title="当前文档图片资源"
-            >
-              <option value="">图片资源</option>
-              <option v-for="asset in imageAssets" :key="asset.relativePath" :value="asset.relativePath">
-                {{ asset.name }}
-              </option>
-            </select>
+              :assets="imageAssets"
+              :markdown-path="currentFilePath() ?? ''"
+            />
             <button data-testid="refresh-assets" class="icon-button" type="button" :disabled="!currentFilePath()" aria-label="刷新图片资源" title="刷新图片资源" @click="refreshImageAssets()">
               <svg aria-hidden="true" viewBox="0 0 24 24"><path :d="icons.refresh" /></svg>
             </button>

@@ -1695,9 +1695,58 @@ select:disabled {
   flex: 1 1 auto;
   justify-content: flex-end;
 
-  select {
-    max-width: 220px;
-    min-width: 130px;
+  .asset-thumbnails {
+    align-items: center;
+    display: flex;
+    flex: 0 1 auto;
+    gap: 4px;
+    max-width: 240px;
+    min-width: 0;
+    overflow-x: auto;
+    padding: 0 2px;
+    scrollbar-width: none;
+
+    &::-webkit-scrollbar {
+      display: none;
+    }
+  }
+
+  .asset-thumb {
+    background: var(--surface-soft);
+    border: 0;
+    border-radius: 7px;
+    cursor: pointer;
+    flex: 0 0 auto;
+    height: 30px;
+    min-height: 30px;
+    min-width: 42px;
+    overflow: hidden;
+    padding: 0;
+    transition:
+      background-color 140ms ease,
+      box-shadow 140ms ease;
+    width: 42px;
+
+    img {
+      display: block;
+      height: 100%;
+      object-fit: cover;
+      pointer-events: none;
+      width: 100%;
+    }
+
+    &:hover {
+      background: var(--icon-hover-bg);
+    }
+
+    &:focus-visible {
+      box-shadow: var(--shadow-focus);
+      outline: none;
+    }
+
+    &.active {
+      box-shadow: 0 0 0 2px var(--accent);
+    }
   }
 }
 

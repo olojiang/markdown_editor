@@ -112,7 +112,7 @@ A format toolbar (heading dropdown, bold, italic, quote, code, lists, insert lin
 
 - Paste images from clipboard into `assets/images/{timestamp}.webp`.
 - Import local image assets via file picker (`Alt+Shift+I`).
-- Image panel: list, refresh, insert, delete.
+- Image panel: thumbnail previews (hover for filename), refresh, insert, delete.
 - Cloud upload mode for remote image hosting (preferences persisted).
 - Image preview with fullscreen viewer, zoom, and download.
 
