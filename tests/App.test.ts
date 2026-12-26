@@ -743,9 +743,12 @@ describe('App', () => {
 
     expect(window.markdownBridge?.importImageAsset).toHaveBeenCalledWith(openFile.path);
     expect(wrapper.find<HTMLTextAreaElement>('[data-testid="editor"]').element.value).toContain('![diagram](assets/images/diagram.png)');
+    const assetTrigger = wrapper.find('[data-testid="asset-picker-trigger"]');
+    expect(assetTrigger.attributes('title')).toBe('diagram.png');
+    expect(assetTrigger.find('img').attributes('src')).toContain('markdown-asset://local/');
+    await assetTrigger.trigger('click');
     const assetThumb = wrapper.find('[data-testid="asset-list"] .asset-thumb');
     expect(assetThumb.attributes('title')).toBe('diagram.png');
-    expect(assetThumb.find('img').attributes('src')).toContain('markdown-asset://local/');
     expect(assetThumb.classes()).toContain('active');
   });
 

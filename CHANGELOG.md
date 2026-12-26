@@ -4,7 +4,7 @@
 
 ### Changed
 
-- **Image asset thumbnails**: the image asset selector now shows small image previews in a horizontally scrollable strip with the filename as a hover tooltip, and highlights the selected asset instead of listing file names in a dropdown.
+- **Image asset picker**: the image asset selector now shows a compact preview of the selected image in the toolbar that opens a dropdown grid of all asset thumbnails, with each filename shown as a hover tooltip and the selected asset highlighted, instead of a filename-only list.
 - **Borderless icon buttons**: icon buttons across the top bar, format toolbar, sidebar, tabs, preview controls, dialogs, and modals are now borderless with transparent resting states and hover, press, active, focus-visible, and disabled feedback. Segmented controls use soft pill containers, selects use lighter borders, and motion is disabled under `prefers-reduced-motion`.
 - **Icon-first toolbar actions**: rich-text paste mode, image upload mode, bookmark scope, and file-search regex, run, and scope controls now use icon buttons with native tooltips instead of plain-text buttons.
 - **Mermaid indicator overflow**: Mermaid diagram page indicators no longer cap at 280px when the preview toolbar has room, hide the native horizontal scrollbar, and keep the active indicator scrolled into view.
