@@ -13,6 +13,8 @@ import {
   type FormatShortcutAction,
 } from '@/renderer/lib/editor-shortcut';
 import { rendererLog } from '@/renderer/lib/logger';
+import { cursorPositionFromOffset, offsetFromCursorPosition } from '@/renderer/lib/editor-cursor-offset';
+import { defineMonacoThemes } from '@/renderer/lib/monaco-themes';
 
 interface SelectionRange {
   end: number;
@@ -174,84 +176,6 @@ function syncSearchDecorations(): void {
     };
   });
   searchDecorationIds = monacoEditor.deltaDecorations(searchDecorationIds, decorations);
-}
-
-function defineMonacoThemes(monaco: typeof Monaco): void {
-  monaco.editor.defineTheme('markdown-light', {
-    base: 'vs',
-    inherit: true,
-    rules: [
-      { token: 'tag.html', foreground: '0f766e' },
-      { token: 'delimiter.html', foreground: '64748b' },
-      { token: 'metatag.html', foreground: '7c3aed' },
-      { token: 'attribute.name.html', foreground: 'b45309' },
-      { token: 'attribute.value.html', foreground: '0969da' },
-      { token: 'string.key.json', foreground: '0969da' },
-      { token: 'string.value.json', foreground: '0f766e' },
-      { token: 'number.json', foreground: 'b45309' },
-      { token: 'keyword.json', foreground: '7c3aed' },
-      { token: 'delimiter.bracket.json', foreground: '64748b' },
-      { token: 'delimiter.array.json', foreground: '64748b' },
-      { token: 'delimiter.colon.json', foreground: '64748b' },
-      { token: 'delimiter.comma.json', foreground: '64748b' },
-    ],
-    colors: {
-      'editor.background': '#fbfdff',
-      'editor.foreground': '#172026',
-      'editorCursor.foreground': '#0b7a75',
-      'editor.lineHighlightBackground': '#d9e8f255',
-    },
-  });
-  monaco.editor.defineTheme('markdown-dark', {
-    base: 'vs-dark',
-    inherit: true,
-    rules: [
-      { token: 'tag.html', foreground: '5eead4' },
-      { token: 'delimiter.html', foreground: '94a3b8' },
-      { token: 'metatag.html', foreground: 'c4b5fd' },
-      { token: 'attribute.name.html', foreground: 'f8c471' },
-      { token: 'attribute.value.html', foreground: '8ec5ff' },
-      { token: 'string.key.json', foreground: '8ec5ff' },
-      { token: 'string.value.json', foreground: '5eead4' },
-      { token: 'number.json', foreground: 'f8c471' },
-      { token: 'keyword.json', foreground: 'c4b5fd' },
-      { token: 'delimiter.bracket.json', foreground: '94a3b8' },
-      { token: 'delimiter.array.json', foreground: '94a3b8' },
-      { token: 'delimiter.colon.json', foreground: '94a3b8' },
-      { token: 'delimiter.comma.json', foreground: '94a3b8' },
-    ],
-    colors: {
-      'editor.background': '#0f1724',
-      'editor.foreground': '#e5edf6',
-      'editorCursor.foreground': '#5eead4',
-      'editor.lineHighlightBackground': '#123b3c66',
-    },
-  });
-  monaco.editor.defineTheme('markdown-eye', {
-    base: 'vs',
-    inherit: true,
-    rules: [
-      { token: 'tag.html', foreground: '557a35' },
-      { token: 'delimiter.html', foreground: '65755d' },
-      { token: 'metatag.html', foreground: '7c4d25' },
-      { token: 'attribute.name.html', foreground: '9a5319' },
-      { token: 'attribute.value.html', foreground: '1d6e7d' },
-      { token: 'string.key.json', foreground: '1d6e7d' },
-      { token: 'string.value.json', foreground: '557a35' },
-      { token: 'number.json', foreground: '9f6a13' },
-      { token: 'keyword.json', foreground: '7c4d25' },
-      { token: 'delimiter.bracket.json', foreground: '65755d' },
-      { token: 'delimiter.array.json', foreground: '65755d' },
-      { token: 'delimiter.colon.json', foreground: '65755d' },
-      { token: 'delimiter.comma.json', foreground: '65755d' },
-    ],
-    colors: {
-      'editor.background': '#fffef2',
-      'editor.foreground': '#243024',
-      'editorCursor.foreground': '#557a35',
-      'editor.lineHighlightBackground': '#dfead066',
-    },
-  });
 }
 
 function emitFocusLineChange(): void {
@@ -531,25 +455,6 @@ function selectedText(): string {
   const start = Math.min(Math.max(0, range.start), props.modelValue.length);
   const end = Math.min(Math.max(start, range.end), props.modelValue.length);
   return props.modelValue.slice(start, end);
-}
-
-function cursorPositionFromOffset(value: string, offset: number): CursorPosition {
-  const safeOffset = Math.min(Math.max(0, offset), value.length);
-  const lines = value.slice(0, safeOffset).split('\n');
-  return {
-    column: lines[lines.length - 1].length + 1,
-    lineNumber: lines.length,
-  };
-}
-
-function offsetFromCursorPosition(value: string, position: CursorPosition): number {
-  const lines = value.split('\n');
-  const lineIndex = Math.min(Math.max(1, position.lineNumber), lines.length) - 1;
-  const beforeLines = lines.slice(0, lineIndex).join('\n');
-  const lineOffset = lineIndex === 0 ? 0 : beforeLines.length + 1;
-  const columnOffset = Math.min(Math.max(1, position.column), lines[lineIndex].length + 1) - 1;
-
-  return lineOffset + columnOffset;
 }
 
 function getCursorPosition(): CursorPosition {

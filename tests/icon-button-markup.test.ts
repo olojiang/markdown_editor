@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { readStylesSource } from './style-source';
 
 interface IconButtonExpectation {
   file: string;
@@ -42,7 +43,7 @@ describe('icon button markup', () => {
   });
 
   it('does not leave dead mode-button styles behind', () => {
-    const stylesSource = fs.readFileSync('src/renderer/styles.less', 'utf8');
+    const stylesSource = readStylesSource();
 
     expect(stylesSource).not.toMatch(/\.mode-button\b/);
   });

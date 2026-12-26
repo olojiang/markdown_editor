@@ -5,6 +5,7 @@ import {
   htmlToMarkdown,
   isPreviewableDocumentKind,
   renderDocumentPreview,
+  renderDocumentPreviewWithHeadings,
 } from '@/renderer/lib/document';
 
 describe('document helpers', () => {
@@ -198,5 +199,48 @@ describe('document helpers', () => {
       '| --- | --- |',
       '| Rules | 27 |',
     ].join('\n'));
+  });
+});
+
+describe('renderDocumentPreviewWithHeadings', () => {
+  it('returns markdown HTML and headings consistent with separate helpers', () => {
+    const source = '# Guide\n\n## Install\n\n## Guide';
+    const result = renderDocumentPreviewWithHeadings(source, 'markdown');
+
+    expect(result.html).toBe(renderDocumentPreview(source, 'markdown'));
+    expect(result.headings).toEqual(buildDocumentHeadingTree(source, 'markdown'));
+    expect(result.html).toContain('id="guide-1"');
+    expect(result.mermaidCount).toBe(0);
+  });
+
+  it('reports mermaid diagram counts for markdown previews', () => {
+    const result = renderDocumentPreviewWithHeadings('```mermaid\ngraph TD\nA-->B\n```', 'markdown');
+
+    expect(result.mermaidCount).toBe(1);
+  });
+
+  it('sanitizes HTML and builds its heading tree from the same parse', () => {
+    const source = '<h1>Title</h1><script>alert(1)</script><h2 id="kept">Child</h2>';
+    const result = renderDocumentPreviewWithHeadings(source, 'html');
+
+    expect(result.html).toBe(renderDocumentPreview(source, 'html'));
+    expect(result.headings).toEqual(buildDocumentHeadingTree(source, 'html'));
+    expect(result.headings[0].children[0].id).toBe('kept');
+    expect(result.html).not.toContain('<script');
+  });
+
+  it('maps HTML heading source lines correctly', () => {
+    const source = '<h1>Top</h1>\n<p>text</p>\n<h2>Second</h2>';
+    const result = renderDocumentPreviewWithHeadings(source, 'html');
+
+    expect(result.headings[0].sourceLine).toBe(1);
+    expect(result.headings[0].children[0].sourceLine).toBe(3);
+  });
+
+  it('builds text headings and returns no headings for JSON', () => {
+    expect(renderDocumentPreviewWithHeadings('第一章 开始\ncontent', 'text').headings)
+      .toEqual(buildDocumentHeadingTree('第一章 开始\ncontent', 'text'));
+    expect(renderDocumentPreviewWithHeadings('{"a":1}', 'json').headings).toEqual([]);
+    expect(renderDocumentPreviewWithHeadings('{"a":1}', 'json').html).toContain('language-json');
   });
 });

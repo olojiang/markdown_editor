@@ -1,6 +1,23 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
+import { useBookmarks } from '@/renderer/composables/useBookmarks';
+import { useCursorHistory } from '@/renderer/composables/useCursorHistory';
 import { createThrottle } from '@/renderer/lib/throttle';
+import { createLeadingTrailingDebounce } from '@/renderer/lib/debounce';
+import { createMermaidSvgCache, mermaidCacheKey } from '@/renderer/lib/mermaid-cache';
+import { enhancePreviewImages } from '@/renderer/lib/preview-images';
+import {
+  applyCollapsedState,
+  collectCollapsibleHeadingIds,
+  flattenHeadingIds,
+} from '@/renderer/lib/heading-tree';
+import {
+  buildRecentFileOptions,
+  recentFileDuplicateBasenameGroups,
+  recentFileName,
+} from '@/renderer/lib/recent-files';
+import { interpolateLineFromAnchors, interpolateTopFromAnchors, type ScrollAnchor } from '@/renderer/lib/scroll-anchors';
+import { buildHelpGroups, type HelpGroup } from '@/renderer/lib/help-content';
 import MarkdownMonacoEditor from '@/renderer/components/MarkdownMonacoEditor.vue';
 import FileTree from '@/renderer/components/FileTree.vue';
 import SearchPanel from '@/renderer/components/SearchPanel.vue';
@@ -8,14 +25,13 @@ import TocTree from '@/renderer/components/TocTree.vue';
 import ImageAssetPicker from '@/renderer/components/ImageAssetPicker.vue';
 import HeadingDropdown from '@/renderer/components/HeadingDropdown.vue';
 import {
-  buildDocumentHeadingTree,
   documentKindFromFileName,
   documentLabel,
   formatJsonDocument,
   htmlToMarkdown,
   isPreviewableDocumentKind,
   monacoLanguageForDocument,
-  renderDocumentPreview,
+  renderDocumentPreviewWithHeadings,
   supportedDocumentExtensions,
   type DocumentKind,
 } from '@/renderer/lib/document';
@@ -87,13 +103,10 @@ import { makeMarkdownTablesResizable } from '@/renderer/lib/markdown-table-layou
 import {
   addFileScrollPosition,
   addRecentFile,
-  bookmarkFileKey,
-  bookmarkTargetKey,
   createDefaultSession,
   findFileEncoding,
   findFileScrollPosition,
   mergeSession,
-  normalizeBookmarks,
   normalizeFileEncodings,
   normalizeRecentFiles,
   normalizeSession,
@@ -101,8 +114,6 @@ import {
   rememberFileEncoding,
   removeRecentFile,
   tabIdForPath,
-  type BookmarkViewMode,
-  type MarkdownBookmark,
   type MarkdownSession,
   type ThemeMode,
 } from '@/renderer/lib/session';
@@ -122,11 +133,6 @@ interface MarkdownFile {
   encoding?: string;
   size?: number;
   modifiedAt?: number;
-}
-
-interface ScrollAnchor {
-  line: number;
-  top: number;
 }
 
 interface OpenTab {
@@ -169,22 +175,6 @@ interface WorkspaceFileContextMenu {
   y: number;
 }
 
-interface HelpItem {
-  label: string;
-  shortcut: string;
-  detail: string;
-}
-
-interface HelpGroup {
-  title: string;
-  items: HelpItem[];
-}
-
-interface RecentFileOption {
-  path: string;
-  label: string;
-}
-
 interface CloudUploadDialog {
   file: TempImageAsset;
   appId: string;
@@ -217,16 +207,6 @@ interface PasteShortcutEvent {
 interface CursorPosition {
   column: number;
   lineNumber: number;
-}
-
-interface CursorHistoryEntry extends CursorPosition {
-  fileName: string;
-  filePath: string | null;
-  tabId: string;
-}
-
-interface BookmarkListItem extends MarkdownBookmark {
-  searchableText: string;
 }
 
 interface SearchMatchRange {
@@ -388,11 +368,6 @@ const editorSearchStatus = computed(() => {
   const count = countTextMatches(source.value, query);
   return count ? `${count} 个匹配` : '无匹配';
 });
-const bookmarkManagerOpen = ref(false);
-const bookmarkSearch = ref('');
-const bookmarkList = ref<HTMLElement | null>(null);
-const bookmarkSearchInput = ref<HTMLInputElement | null>(null);
-const selectedBookmarkId = ref<string | null>(null);
 const imageAssets = ref<ImageAsset[]>([]);
 const selectedAssetPath = ref('');
 const imageUploadMode = ref<ImageUploadMode>(loadImageUploadMode());
@@ -441,14 +416,11 @@ const tabBarItems = computed<TabBarItem[]>(() => {
   });
 });
 const activeResize = ref<'toc' | 'editor' | null>(null);
-const cursorHistory = ref<CursorHistoryEntry[]>([]);
 const scrollBackToTopVisible = ref(false);
 let sessionSaveTimer: number | undefined;
 let sessionRestorePendingTabs: MarkdownSession['tabs'] = [];
 let untitledCounter = 1;
 const untitledDraftNamePattern = /^未命名-\d+\.md$/;
-let cursorHistoryIndex = -1;
-let isNavigatingCursorHistory = false;
 const scrollSyncIdleDelayMs = 120;
 const editorScrollSyncThrottleMs = 48;
 let scrollSyncSource: 'editor' | 'preview' | null = null;
@@ -457,6 +429,8 @@ let scrollSyncInteractionSource: 'editor' | 'preview' | null = null;
 let scrollSyncInteractionTimer: number | undefined;
 let scrollSyncPointerSource: 'editor' | 'preview' | null = null;
 let isRestoringDocumentScroll = false;
+let restoredEditorScrollTop = 0;
+let restoredPreviewScrollTop = 0;
 let isMermaidNavigationInProgress = false;
 let mermaidNavigationTimer: number | undefined;
 let activeViewRevision = 0;
@@ -474,10 +448,12 @@ const queuedOpenRequests: MarkdownOpenRequest[] = [];
 let lockedActiveHeadingId = '';
 let headingNavigationFrame: number | undefined;
 const sessionSaveDelay = 200;
+const previewRenderDelay = 120;
+const isTestMode = import.meta.env.MODE === 'test';
+const mermaidSvgCache = createMermaidSvgCache();
 const previewZoomStep = 0.1;
 const previewZoomMin = 0.7;
 const previewZoomMax = 1.6;
-const cursorHistoryMax = 200;
 const cloudUploadPrefsKey = 'markdown-editor-cloud-upload-prefs';
 const codeCopyResetTimers = new WeakMap<HTMLButtonElement, number>();
 const codeCopyIconSvg = '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M8 8h10v12H8z M6 16H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" /></svg>';
@@ -492,9 +468,38 @@ const isJsonDocument = computed(() => currentDocumentKind.value === 'json');
 const currentEncoding = computed(() => normalizeTextEncoding(currentFile.value?.encoding));
 const currentEncodingLabel = computed(() => textEncodingLabel(currentEncoding.value));
 const hasPreviewPane = computed(() => isPreviewableDocumentKind(currentDocumentKind.value));
-const previewHtml = computed(() => rewriteLocalImageSources(`${renderDocumentPreview(source.value, currentDocumentKind.value)}<!-- theme:${session.value.theme} -->`));
-const mermaidDiagramCount = computed(() => previewHtml.value.match(/class="mermaid-panzoom"/g)?.length ?? 0);
-const headingTree = computed(() => applyCollapsedState(buildDocumentHeadingTree(source.value, currentDocumentKind.value)));
+const currentTheme = ref<ThemeMode>(session.value.theme);
+watch(() => session.value.theme, (theme) => {
+  currentTheme.value = theme;
+}, { flush: 'sync' });
+const previewSource = ref(source.value);
+const previewKind = ref(currentDocumentKind.value);
+function renderPreviewSnapshot(): void {
+  previewSource.value = source.value;
+  previewKind.value = currentDocumentKind.value;
+}
+const debouncedPreviewRender = createLeadingTrailingDebounce(
+  renderPreviewSnapshot,
+  isTestMode ? 0 : previewRenderDelay,
+);
+function previewContextKey(): string {
+  return `${activeTabId.value ?? ''}\u0000${currentDocumentKind.value}\u0000${currentFile.value?.path ?? ''}`;
+}
+let previewContextKeyValue = previewContextKey();
+watch([source, currentDocumentKind], () => {
+  const nextContext = previewContextKey();
+  if (nextContext !== previewContextKeyValue) {
+    previewContextKeyValue = nextContext;
+    debouncedPreviewRender.cancel();
+    renderPreviewSnapshot();
+    return;
+  }
+  debouncedPreviewRender.call();
+});
+const renderedDocumentPreview = computed(() => renderDocumentPreviewWithHeadings(previewSource.value, previewKind.value));
+const previewHtml = computed(() => `${renderedDocumentPreview.value.html}<!-- theme:${currentTheme.value} -->`);
+const mermaidDiagramCount = computed(() => renderedDocumentPreview.value.mermaidCount);
+const headingTree = computed(() => applyCollapsedState(renderedDocumentPreview.value.headings, collapsedHeadingIds.value));
 const visibleHeadingTree = computed(() => filterHeadingTree(headingTree.value, tocSearch.value));
 const workspaceTreeFilter = computed<WorkspaceTreeFilter>(() => ({
   query: '',
@@ -641,121 +646,76 @@ const previewZoomStyle = computed(() => ({
 }));
 const isPreviewZoomResettable = computed(() => Math.abs(previewZoom.value - 1) > 0.001);
 const tocColumnWidth = computed(() => (isTocPanelCollapsed.value ? 44 : session.value.tocWidth));
-const normalizedBookmarks = computed(() => normalizeBookmarks(session.value.bookmarks));
-const bookmarkTotalCount = computed(() => normalizedBookmarks.value.length);
-const currentFileBookmarks = computed(() => {
-  const currentKey = currentBookmarkFileKey();
-  if (!currentKey) {
-    return [];
-  }
-  return normalizedBookmarks.value.filter((bookmark) => bookmarkFileKey(bookmark) === currentKey);
+const {
+  bookmarkManagerOpen,
+  bookmarkSearch,
+  bookmarkList,
+  bookmarkSearchInput,
+  selectedBookmarkId,
+  bookmarkTotalCount,
+  currentFileBookmarkLines,
+  currentLineBookmarkCount,
+  currentLineHasBookmark,
+  bookmarkManagerTitle,
+  visibleBookmarks,
+  selectedBookmark,
+  formatBookmarkPath,
+  setBookmarkViewMode,
+  toggleBookmarkAtCursor,
+  openBookmarkManager,
+  closeBookmarkManager,
+  deleteBookmark,
+  activateBookmark,
+  onBookmarkManagerKeyDown,
+} = useBookmarks({
+  getSession: () => session.value,
+  getActiveTabId: () => activeTabId.value,
+  getActiveTab: () => activeTab.value,
+  getCurrentFile: () => currentFile.value,
+  getSource: () => source.value,
+  getEditor: () => editor.value,
+  getOpenTabs: () => openTabs.value,
+  getActiveEditorLine: () => activeEditorLine.value,
+  setIsActiveEditorLine: (line) => {
+    activeEditorLine.value = line;
+  },
+  getIsEditorVisible: () => isEditorVisible.value,
+  getActiveViewState: () => activeViewState.value,
+  setStatus: (value) => {
+    status.value = value;
+  },
+  persistSession,
+  persistViewState,
+  activateTab,
+  openFilePath,
+  syncPreviewToLine,
+  updateActiveHeadingFromSourceLine,
+  escapeCssIdentifier,
 });
-const currentFileBookmarkCount = computed(() => currentFileBookmarks.value.length);
-const currentFileBookmarkLines = computed(() => currentFileBookmarks.value.map((bookmark) => bookmark.lineNumber));
-const currentLineBookmarkCount = computed(() => (
-  currentFileBookmarks.value.filter((bookmark) => bookmark.lineNumber === activeEditorLine.value).length
-));
-const currentLineHasBookmark = computed(() => currentLineBookmarkCount.value > 0);
-const bookmarkManagerTitle = computed(() => {
-  const scopeCount = session.value.bookmarkViewMode === 'current' ? currentFileBookmarkCount.value : bookmarkTotalCount.value;
-  const scopeLabel = session.value.bookmarkViewMode === 'current' ? '当前文件' : '所有文件';
-  return `书签 · ${scopeLabel} ${scopeCount}`;
-});
-const visibleBookmarks = computed<BookmarkListItem[]>(() => {
-  const query = bookmarkSearch.value.trim().toLocaleLowerCase();
-  const currentKey = currentBookmarkFileKey();
-  const bookmarks = normalizedBookmarks.value
-    .filter((bookmark) => session.value.bookmarkViewMode === 'all' || bookmarkFileKey(bookmark) === currentKey)
-    .map((bookmark) => ({
-      ...bookmark,
-      searchableText: [
-        bookmark.fileName,
-        bookmark.filePath ?? '',
-        `${bookmark.lineNumber}:${bookmark.column}`,
-        bookmark.excerpt,
-      ].join(' ').toLocaleLowerCase(),
-    }));
 
-  if (!query) {
-    return bookmarks;
-  }
-  return bookmarks.filter((bookmark) => bookmark.searchableText.includes(query));
+const { rememberCursorPosition, jumpToCursorHistory } = useCursorHistory({
+  getActiveTab: () => activeTab.value,
+  getActiveTabId: () => activeTabId.value,
+  getCurrentFilePath: () => currentFile.value?.path ?? null,
+  getEditor: () => editor.value,
+  getOpenTabs: () => openTabs.value,
+  setStatus: (value) => {
+    status.value = value;
+  },
+  activateTab,
+  openFilePath,
+  syncPreviewToLine,
+  updateActiveHeadingFromSourceLine,
 });
-const selectedBookmark = computed(() => visibleBookmarks.value.find((bookmark) => bookmark.id === selectedBookmarkId.value) ?? null);
 watch(recentFilePaths, (filePaths) => {
   logRecentFileDiagnostics(filePaths);
 }, { immediate: true });
-watch(visibleBookmarks, (bookmarks) => {
-  if (bookmarks.some((bookmark) => bookmark.id === selectedBookmarkId.value)) {
-    revealSelectedBookmark();
-    return;
-  }
-  selectedBookmarkId.value = bookmarks[0]?.id ?? null;
-  revealSelectedBookmark();
-});
 watch(editorSearch, () => {
   editorSearchMatchStart.value = null;
   previewSearchRange.value = null;
   updatePreviewSearchHighlights();
 });
-const helpGroups = computed<HelpGroup[]>(() => [
-  {
-    title: '文件',
-    items: [
-      { label: '新建 Markdown', shortcut: `${shortcutModifier.value}+T`, detail: '创建一个未保存的空白 Markdown 标签页' },
-      { label: '打开文档', shortcut: `${shortcutModifier.value}+O`, detail: '选择 Markdown、HTML、TXT/Text 或 JSON 文件' },
-      { label: '保存 / 另存为', shortcut: `${shortcutModifier.value}+S`, detail: '保存当前文件；菜单栏里也提供另存为和全部保存' },
-      { label: '刷新当前文件', shortcut: `${shortcutModifier.value}+R`, detail: '从磁盘重新读取；有未保存修改时不会覆盖' },
-      { label: '最近文件', shortcut: '', detail: '快速打开最近访问过的支持文档' },
-      { label: '导出 HTML/PDF', shortcut: '', detail: '把当前渲染结果导出为独立文件' },
-    ],
-  },
-  {
-    title: '编辑',
-    items: [
-      { label: '搜索 / 替换', shortcut: `${shortcutModifier.value}+F`, detail: '打开源码搜索栏，支持查找、替换和全部替换' },
-      { label: '切换书签', shortcut: `${shortcutModifier.value}+Shift+B`, detail: '当前行无书签时添加，有书签时取消' },
-      { label: '书签列表', shortcut: `${shortcutModifier.value}+B`, detail: '搜索、按文件筛选、键盘选择、跳转或删除书签' },
-      { label: '光标历史', shortcut: 'Ctrl+[ / Ctrl+]', detail: '在跨行或跨文件的光标位置之间后退和前进' },
-      { label: '阅读/编辑', shortcut: `${shortcutModifier.value}+E`, detail: '阅读模式只显示预览，需要时切回源码编辑' },
-      { label: 'Vim 与编辑器配置', shortcut: '', detail: '开启 Vim 模式，或配置 Monaco / Vim JSON 选项' },
-      { label: 'JSON 格式化', shortcut: '', detail: 'JSON 文件可格式化为 2 空格缩进，或压缩为单行' },
-    ],
-  },
-  {
-    title: '格式化',
-    items: [
-      { label: '标题 H1~H4 / 正文', shortcut: `${shortcutModifier.value}+${altModifier.value}+1~4/0`, detail: '光标所在行快速切换标题级别或恢复正文' },
-      { label: '粗体', shortcut: `${shortcutModifier.value}+${altModifier.value}+B`, detail: 'B = Bold，选中文本加粗或取消加粗' },
-      { label: '斜体', shortcut: `${shortcutModifier.value}+${altModifier.value}+I`, detail: 'I = Italic，选中文本斜体或取消斜体' },
-      { label: '引用', shortcut: `${shortcutModifier.value}+${altModifier.value}+Q`, detail: '切换引用块前缀' },
-      { label: '包裹代码', shortcut: `${shortcutModifier.value}+${altModifier.value}+Shift+C`, detail: '单行选区用行内 ` 包裹，跨行选区用 ``` 代码块包裹' },
-      { label: '插入代码块', shortcut: `${shortcutModifier.value}+${altModifier.value}+C`, detail: '插入 ``` 代码块模板（插入菜单 / 工具栏 + 按钮）' },
-      { label: '有序列表', shortcut: `${shortcutModifier.value}+${altModifier.value}+O`, detail: '切换有序列表编号' },
-      { label: '无序列表', shortcut: `${shortcutModifier.value}+${altModifier.value}+U`, detail: 'U = Unordered，切换无序列表前缀' },
-    ],
-  },
-  {
-    title: '插入与资源',
-    items: [
-      { label: '表格 / 链接', shortcut: `${shortcutModifier.value}+K`, detail: '从插入菜单或编辑器工具栏插入表格、链接' },
-      { label: '图片资源', shortcut: '', detail: '导入或粘贴图片到当前文档的 assets/images 目录' },
-      { label: '云端图片', shortcut: '', detail: '切换粘贴图片上传方式，上传后插入远程图片链接' },
-      { label: '图片预览', shortcut: '', detail: '在预览中查看、放大、拖拽和下载 Markdown 图片' },
-    ],
-  },
-  {
-    title: '视图',
-    items: [
-      { label: '显示/隐藏预览', shortcut: `${shortcutModifier.value}+P`, detail: '编辑时切换右侧预览区域' },
-      { label: '预览缩放', shortcut: `${shortcutModifier.value}+/ ${shortcutModifier.value}+-`, detail: '放大或缩小 Markdown 预览' },
-      { label: '还原预览缩放', shortcut: `${shortcutModifier.value}+0`, detail: '把预览缩放还原为 100%' },
-      { label: '目录', shortcut: `${shortcutModifier.value}+${altModifier.value}+Shift+B`, detail: '搜索、折叠标题，并跳转到对应位置' },
-      { label: 'Mermaid 预览', shortcut: `${shortcutModifier.value}+滚轮`, detail: '在预览或放大视图中缩放，拖拽移动图表' },
-      { label: '关闭弹窗', shortcut: 'Esc', detail: '关闭 Mermaid 或图片放大视图' },
-    ],
-  },
-]);
+const helpGroups = computed<HelpGroup[]>(() => buildHelpGroups(shortcutModifier.value, altModifier.value));
 const gridStyle = computed(() => {
   if (!hasPreviewPane.value) {
     return {
@@ -786,14 +746,6 @@ const gridStyle = computed(() => {
   };
 });
 
-function applyCollapsedState(nodes: HeadingNode[]): HeadingNode[] {
-  return nodes.map((node) => ({
-    ...node,
-    collapsed: collapsedHeadingIds.value.has(node.id),
-    children: applyCollapsedState(node.children),
-  }));
-}
-
 function toggleNode(target: HeadingNode): void {
   const collapsed = new Set(collapsedHeadingIds.value);
   if (collapsed.has(target.id)) {
@@ -803,15 +755,6 @@ function toggleNode(target: HeadingNode): void {
   }
   collapsedHeadingIds.value = collapsed;
   persistTabSession({}, { deferred: true });
-}
-
-function collectCollapsibleHeadingIds(nodes: HeadingNode[], ids: Set<string>): void {
-  nodes.forEach((node) => {
-    if (node.children.length > 0) {
-      ids.add(node.id);
-    }
-    collectCollapsibleHeadingIds(node.children, ids);
-  });
 }
 
 function expandAllHeadings(): void {
@@ -824,53 +767,6 @@ function collapseAllHeadings(): void {
   collectCollapsibleHeadingIds(headingTree.value, ids);
   collapsedHeadingIds.value = ids;
   persistTabSession({}, { deferred: true });
-}
-
-function rewriteLocalImageSources(html: string): string {
-  const markdownPath = currentFilePath();
-  if (typeof document === 'undefined') {
-    return html;
-  }
-
-  const template = document.createElement('template');
-  template.innerHTML = html;
-  template.content.querySelectorAll<HTMLImageElement>('img[src]').forEach((image) => {
-    const sourcePath = image.getAttribute('src') ?? '';
-    const shouldRewriteLocal = markdownPath && bridge?.assetUrl && !/^(?:[a-z]+:|#|\/)/i.test(sourcePath);
-    if (shouldRewriteLocal) {
-      image.dataset.originalSrc = sourcePath;
-      image.src = bridge.assetUrl(markdownPath, sourcePath);
-    }
-    enhanceMarkdownImage(image);
-  });
-  return template.innerHTML;
-}
-
-function enhanceMarkdownImage(image: HTMLImageElement): void {
-  if (image.closest('.mermaid-panzoom, .markdown-image-frame')) {
-    return;
-  }
-
-  image.loading = image.loading || 'lazy';
-  image.dataset.imageSrc = image.getAttribute('src') ?? '';
-  image.dataset.imageTitle = image.getAttribute('alt') || '文档图片';
-  image.classList.add('markdown-image');
-
-  const frame = document.createElement('span');
-  frame.className = 'markdown-image-frame';
-  frame.dataset.imageSrc = image.dataset.imageSrc;
-  frame.dataset.imageTitle = image.dataset.imageTitle;
-
-  const actions = document.createElement('span');
-  actions.className = 'markdown-image-actions';
-  actions.setAttribute('aria-label', '图片操作');
-  actions.innerHTML = [
-    '<button class="icon-button" type="button" data-image-action="fullscreen" aria-label="查看图片" title="查看图片">⛶</button>',
-    '<button class="icon-button" type="button" data-image-action="download" aria-label="下载图片" title="下载图片">↓</button>',
-  ].join('');
-
-  image.replaceWith(frame);
-  frame.append(actions, image);
 }
 
 function escapeCssIdentifier(value: string): string {
@@ -953,300 +849,6 @@ function tabPath(tab: OpenTab): string | null {
   return tab.file.path;
 }
 
-function currentBookmarkFileKey(): string {
-  return bookmarkFileKey({
-    filePath: currentFile.value?.path ?? null,
-    tabId: activeTabId.value ?? '',
-  });
-}
-
-function bookmarkExcerpt(lineNumber: number): string {
-  return source.value.split('\n')[lineNumber - 1]?.trim().slice(0, 160) ?? '';
-}
-
-function formatBookmarkPath(bookmark: MarkdownBookmark): string {
-  return bookmark.filePath ?? '未保存标签页';
-}
-
-function setBookmarkViewMode(viewMode: BookmarkViewMode): void {
-  persistSession({ bookmarkViewMode: viewMode });
-  selectFirstVisibleBookmark();
-}
-
-function selectFirstVisibleBookmark(): void {
-  selectedBookmarkId.value = visibleBookmarks.value[0]?.id ?? null;
-}
-
-function toggleBookmarkAtCursor(): void {
-  const tab = activeTab.value;
-  const position = editor.value?.getCursorPosition();
-  if (!tab || !position) {
-    status.value = '没有可切换书签的编辑位置';
-    return;
-  }
-
-  const currentKey = bookmarkFileKey({
-    filePath: tab.file.path,
-    tabId: tab.id,
-  });
-  const bookmarksOnLine = normalizedBookmarks.value.filter((bookmark) => (
-    bookmarkFileKey(bookmark) === currentKey && bookmark.lineNumber === position.lineNumber
-  ));
-  if (bookmarksOnLine.length > 0) {
-    const removedIds = new Set(bookmarksOnLine.map((bookmark) => bookmark.id));
-    const nextBookmarks = normalizedBookmarks.value.filter((bookmark) => !removedIds.has(bookmark.id));
-    const nextCurrentFileBookmarkCount = nextBookmarks.filter((bookmark) => bookmarkFileKey(bookmark) === currentKey).length;
-    persistSession({ bookmarks: nextBookmarks });
-    activeEditorLine.value = position.lineNumber;
-    if (selectedBookmarkId.value && removedIds.has(selectedBookmarkId.value)) {
-      selectedBookmarkId.value = visibleBookmarks.value[0]?.id ?? null;
-    }
-    status.value = `已取消当前行 ${bookmarksOnLine.length} 个书签 · 当前文件 ${nextCurrentFileBookmarkCount} 个`;
-    return;
-  }
-
-  const now = Date.now();
-  const candidate: MarkdownBookmark = {
-    id: `bookmark:${now}:${Math.random().toString(36).slice(2, 8)}`,
-    tabId: tab.id,
-    filePath: tab.file.path,
-    fileName: tab.file.name,
-    lineNumber: position.lineNumber,
-    column: position.column,
-    excerpt: bookmarkExcerpt(position.lineNumber),
-    createdAt: now,
-    updatedAt: now,
-  };
-  const targetKey = bookmarkTargetKey(candidate);
-  const nextBookmarks = normalizedBookmarks.value.filter((bookmark) => bookmarkTargetKey(bookmark) !== targetKey);
-  nextBookmarks.unshift(candidate);
-  const nextCurrentFileBookmarkCount = nextBookmarks.filter((bookmark) => bookmarkFileKey(bookmark) === bookmarkFileKey(candidate)).length;
-  persistSession({ bookmarks: nextBookmarks });
-  activeEditorLine.value = candidate.lineNumber;
-  selectedBookmarkId.value = candidate.id;
-  status.value = `已添加书签 ${candidate.fileName}:${candidate.lineNumber}:${candidate.column} · 当前文件 ${nextCurrentFileBookmarkCount} 个`;
-}
-
-function openBookmarkManager(): void {
-  bookmarkManagerOpen.value = true;
-  if (!selectedBookmark.value) {
-    selectFirstVisibleBookmark();
-  }
-  void nextTick(() => bookmarkSearchInput.value?.focus());
-}
-
-function closeBookmarkManager(): void {
-  bookmarkManagerOpen.value = false;
-  bookmarkSearch.value = '';
-  void nextTick(() => editor.value?.focus());
-}
-
-function moveBookmarkSelection(delta: number): void {
-  const bookmarks = visibleBookmarks.value;
-  if (bookmarks.length === 0) {
-    selectedBookmarkId.value = null;
-    return;
-  }
-  const currentIndex = Math.max(0, bookmarks.findIndex((bookmark) => bookmark.id === selectedBookmarkId.value));
-  const nextIndex = Math.min(bookmarks.length - 1, Math.max(0, currentIndex + delta));
-  selectedBookmarkId.value = bookmarks[nextIndex].id;
-  revealSelectedBookmark();
-}
-
-function revealSelectedBookmark(): void {
-  const bookmarkId = selectedBookmarkId.value;
-  if (!bookmarkId) {
-    return;
-  }
-  void nextTick(() => {
-    const row = bookmarkList.value?.querySelector<HTMLElement>(`[data-bookmark-id="${escapeCssIdentifier(bookmarkId)}"]`);
-    row?.scrollIntoView({ block: 'nearest' });
-  });
-}
-
-function deleteBookmark(bookmarkId: string, event?: Event): void {
-  event?.stopPropagation();
-  const removed = normalizedBookmarks.value.find((bookmark) => bookmark.id === bookmarkId);
-  if (!removed) {
-    return;
-  }
-
-  persistSession({ bookmarks: normalizedBookmarks.value.filter((bookmark) => bookmark.id !== bookmarkId) });
-  if (selectedBookmarkId.value === bookmarkId) {
-    selectedBookmarkId.value = visibleBookmarks.value[0]?.id ?? null;
-  }
-  status.value = `已删除书签 ${removed.fileName}:${removed.lineNumber}:${removed.column}`;
-}
-
-async function activateBookmark(bookmark: MarkdownBookmark | null = selectedBookmark.value): Promise<void> {
-  if (!bookmark) {
-    status.value = '没有可跳转的书签';
-    return;
-  }
-
-  const openedTab = openTabs.value.find((tab) => tab.id === bookmark.tabId)
-    ?? openTabs.value.find((tab) => bookmark.filePath !== null && tab.file.path === bookmark.filePath);
-  if (openedTab) {
-    activateTab(openedTab.id);
-  } else if (bookmark.filePath) {
-    await openFilePath(bookmark.filePath);
-  } else {
-    status.value = `无法跳转到未打开的书签 ${bookmark.fileName}`;
-    return;
-  }
-
-  await nextTick();
-  if (!isEditorVisible.value) {
-    persistViewState(toggleEditorView(activeViewState.value));
-    await nextTick();
-  }
-  editor.value?.setCursorPosition(bookmark);
-  syncPreviewToLine(bookmark.lineNumber);
-  updateActiveHeadingFromSourceLine(bookmark.lineNumber);
-  status.value = `已跳转到书签 ${bookmark.fileName}:${bookmark.lineNumber}:${bookmark.column}`;
-  bookmarkManagerOpen.value = false;
-}
-
-function onBookmarkManagerKeyDown(event: KeyboardEvent): void {
-  if (event.key === 'Escape') {
-    closeBookmarkManager();
-    event.preventDefault();
-    return;
-  }
-  if (event.key === 'ArrowDown') {
-    moveBookmarkSelection(event.ctrlKey ? 7 : 1);
-    event.preventDefault();
-    return;
-  }
-  if (event.key === 'ArrowUp') {
-    moveBookmarkSelection(event.ctrlKey ? -7 : -1);
-    event.preventDefault();
-    return;
-  }
-  if (event.key === 'Enter') {
-    event.preventDefault();
-    void activateBookmark();
-    return;
-  }
-  const target = event.target;
-  const isEditingSearch = target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement;
-  if ((event.key === 'Delete' || event.key === 'Backspace') && !isEditingSearch && selectedBookmarkId.value) {
-    deleteBookmark(selectedBookmarkId.value, event);
-    event.preventDefault();
-  }
-}
-
-function currentCursorHistoryEntry(): CursorHistoryEntry | null {
-  const tab = activeTab.value;
-  const position = editor.value?.getCursorPosition();
-  if (!tab || !position) {
-    return null;
-  }
-
-  return {
-    tabId: tab.id,
-    filePath: tab.file.path,
-    fileName: tab.file.name,
-    lineNumber: position.lineNumber,
-    column: position.column,
-  };
-}
-
-function isSameCursorLine(first: CursorHistoryEntry, second: CursorHistoryEntry): boolean {
-  return first.tabId === second.tabId
-    && first.filePath === second.filePath
-    && first.lineNumber === second.lineNumber;
-}
-
-function pushCursorHistoryEntry(entry: CursorHistoryEntry): void {
-  if (cursorHistory.value.length >= cursorHistoryMax) {
-    cursorHistory.value.shift();
-    cursorHistoryIndex = Math.max(-1, cursorHistoryIndex - 1);
-  }
-  cursorHistory.value.push(entry);
-  cursorHistoryIndex = cursorHistory.value.length - 1;
-}
-
-function rememberCursorPosition(): void {
-  if (isNavigatingCursorHistory) {
-    return;
-  }
-
-  const entry = currentCursorHistoryEntry();
-  if (!entry) {
-    return;
-  }
-
-  const current = cursorHistory.value[cursorHistoryIndex];
-  if (!current) {
-    pushCursorHistoryEntry(entry);
-    return;
-  }
-
-  if (isSameCursorLine(current, entry)) {
-    Object.assign(current, entry);
-    return;
-  }
-
-  if (cursorHistoryIndex < cursorHistory.value.length - 1) {
-    cursorHistory.value.splice(cursorHistoryIndex + 1);
-  }
-
-  pushCursorHistoryEntry(entry);
-}
-
-function activeTabMatchesCursorHistory(entry: CursorHistoryEntry): boolean {
-  return activeTabId.value === entry.tabId || Boolean(entry.filePath && currentFile.value?.path === entry.filePath);
-}
-
-async function activateCursorHistoryTarget(entry: CursorHistoryEntry): Promise<boolean> {
-  const openedTab = openTabs.value.find((tab) => tab.id === entry.tabId)
-    ?? openTabs.value.find((tab) => entry.filePath !== null && tab.file.path === entry.filePath);
-  if (openedTab) {
-    if (!activeTabMatchesCursorHistory(entry)) {
-      activateTab(openedTab.id);
-      await nextTick();
-    }
-    return true;
-  }
-
-  if (!entry.filePath || !bridge) {
-    return false;
-  }
-
-  await openFilePath(entry.filePath);
-  await nextTick();
-  return currentFile.value?.path === entry.filePath;
-}
-
-async function jumpToCursorHistory(direction: -1 | 1): Promise<void> {
-  rememberCursorPosition();
-  const targetIndex = cursorHistoryIndex + direction;
-  const target = cursorHistory.value[targetIndex];
-  if (!target) {
-    status.value = direction < 0 ? '没有更早的光标历史' : '没有更新的光标历史';
-    return;
-  }
-
-  isNavigatingCursorHistory = true;
-  try {
-    if (!await activateCursorHistoryTarget(target)) {
-      status.value = `无法跳转到 ${target.fileName}`;
-      return;
-    }
-
-    cursorHistoryIndex = targetIndex;
-    await nextTick();
-    editor.value?.setCursorPosition(target);
-    syncPreviewToLine(target.lineNumber);
-    updateActiveHeadingFromSourceLine(target.lineNumber);
-    status.value = `已跳转到 ${target.fileName}:${target.lineNumber}:${target.column}`;
-  } finally {
-    await nextTick();
-    isNavigatingCursorHistory = false;
-  }
-}
-
 function activeScrollTop(): number {
   if (hasPreviewPane.value && !isPreviewHidden.value && preview.value) {
     return preview.value.scrollTop;
@@ -1291,6 +893,18 @@ function beginDocumentScrollRestore(): void {
 function finishDocumentScrollRestore(): void {
   isRestoringDocumentScroll = false;
   updateScrollBackToTopVisibility();
+}
+
+function consumeDocumentScrollRestore(source: 'editor' | 'preview', scrollTop: number): boolean {
+  if (!isRestoringDocumentScroll) {
+    return false;
+  }
+  const restoredScrollTop = source === 'editor' ? restoredEditorScrollTop : restoredPreviewScrollTop;
+  if (Math.abs(scrollTop - restoredScrollTop) <= 1) {
+    return true;
+  }
+  finishDocumentScrollRestore();
+  return false;
 }
 
 function syncActiveTabState(): void {
@@ -1517,6 +1131,14 @@ function scheduleSessionSave(): void {
 
   sessionSaveTimer = window.setTimeout(() => {
     sessionSaveTimer = undefined;
+    const scrollTop = activeScrollTop();
+    const filePath = currentFile.value?.path ?? null;
+    if (filePath) {
+      session.value = mergeSession(session.value, {
+        scrollTop,
+        fileScrollPositions: addFileScrollPosition(session.value.fileScrollPositions, filePath, scrollTop),
+      });
+    }
     void bridge?.saveSession(cloneableSession());
   }, sessionSaveDelay);
 }
@@ -1787,81 +1409,12 @@ function cancelCloseConfirmation(): void {
   closeConfirmationTargetTabId.value = null;
 }
 
-function recentFileName(filePath: string): string {
-  return filePath.split(/[\\/]/).pop() || filePath;
-}
-
-function recentFileDirectory(filePath: string): string {
-  const normalized = filePath.replace(/\\/g, '/');
-  const slashIndex = normalized.lastIndexOf('/');
-  if (slashIndex < 0) {
-    return '';
-  }
-  if (slashIndex === 0) {
-    return '/';
-  }
-  return normalized.slice(0, slashIndex);
-}
-
-function recentFileParentName(filePath: string): string {
-  const directory = recentFileDirectory(filePath);
-  if (!directory) {
-    return '.';
-  }
-  if (directory === '/') {
-    return '/';
-  }
-  return directory.split('/').filter(Boolean).at(-1) ?? directory;
-}
-
-function buildRecentFileOptions(filePaths: string[]): RecentFileOption[] {
-  const paths = normalizeRecentFiles(filePaths);
-  const nameCounts = new Map<string, number>();
-  paths.forEach((filePath) => {
-    const key = recentFileName(filePath).toLocaleLowerCase();
-    nameCounts.set(key, (nameCounts.get(key) ?? 0) + 1);
-  });
-
-  const candidateLabels = paths.map((filePath) => {
-    const name = recentFileName(filePath);
-    if ((nameCounts.get(name.toLocaleLowerCase()) ?? 0) <= 1) {
-      return name;
-    }
-    return `${name} (${recentFileParentName(filePath)})`;
-  });
-  const labelCounts = new Map<string, number>();
-  candidateLabels.forEach((label) => {
-    const key = label.toLocaleLowerCase();
-    labelCounts.set(key, (labelCounts.get(key) ?? 0) + 1);
-  });
-
-  return paths.map((filePath, index) => {
-    const candidateLabel = candidateLabels[index];
-    const label = (labelCounts.get(candidateLabel.toLocaleLowerCase()) ?? 0) > 1
-      ? `${recentFileName(filePath)} (${recentFileDirectory(filePath) || filePath})`
-      : candidateLabel;
-    return { path: filePath, label };
-  });
-}
-
 function recentFileTriggerLabel(): string {
   const currentPath = currentFile.value?.path;
   if (!currentPath) {
     return '最近文件';
   }
   return recentFileOptions.value.find((file) => file.path === currentPath)?.label ?? '最近文件';
-}
-
-function recentFileDuplicateBasenameGroups(filePaths: string[]): { name: string; paths: string[] }[] {
-  const groups = new Map<string, { name: string; paths: string[] }>();
-  normalizeRecentFiles(filePaths).forEach((filePath) => {
-    const name = recentFileName(filePath);
-    const key = name.toLocaleLowerCase();
-    const group = groups.get(key) ?? { name, paths: [] };
-    group.paths.push(filePath);
-    groups.set(key, group);
-  });
-  return Array.from(groups.values()).filter((group) => group.paths.length > 1);
 }
 
 function persistOpenedFile(file: MarkdownFile, scrollTop: number, tabId = file.path ? tabIdForPath(file.path) : ''): void {
@@ -1939,15 +1492,6 @@ function onTocScroll(): void {
   rememberScroll(activeScrollTop());
 }
 
-function flattenHeadingIds(nodes: HeadingNode[]): Set<string> {
-  const ids = new Set<string>();
-  nodes.forEach((node) => {
-    ids.add(node.id);
-    flattenHeadingIds(node.children).forEach((id) => ids.add(id));
-  });
-  return ids;
-}
-
 function scrollRatio(element: HTMLElement): number {
   const maxScroll = element.scrollHeight - element.clientHeight;
   return maxScroll <= 0 ? 0 : element.scrollTop / maxScroll;
@@ -1998,26 +1542,6 @@ function editorLineHeight(): number {
   const element = editorElement();
   const lineHeight = element ? Number.parseFloat(window.getComputedStyle(element).lineHeight) : 0;
   return Number.isFinite(lineHeight) && lineHeight > 0 ? lineHeight : 22.4;
-}
-
-function interpolateLineFromAnchors(scrollTop: number, anchors: ScrollAnchor[]): number {
-  const nextIndex = anchors.findIndex((anchor) => anchor.top > scrollTop);
-  const before = anchors[Math.max(0, nextIndex === -1 ? anchors.length - 2 : nextIndex - 1)];
-  const after = anchors[nextIndex === -1 ? anchors.length - 1 : nextIndex];
-  const topSpan = after.top - before.top;
-  const ratio = topSpan <= 0 ? 0 : (scrollTop - before.top) / topSpan;
-
-  return before.line + (after.line - before.line) * ratio;
-}
-
-function interpolateTopFromAnchors(line: number, anchors: ScrollAnchor[]): number {
-  const nextIndex = anchors.findIndex((anchor) => anchor.line > line);
-  const before = anchors[Math.max(0, nextIndex === -1 ? anchors.length - 2 : nextIndex - 1)];
-  const after = anchors[nextIndex === -1 ? anchors.length - 1 : nextIndex];
-  const lineSpan = after.line - before.line;
-  const ratio = lineSpan <= 0 ? 0 : (line - before.line) / lineSpan;
-
-  return before.top + (after.top - before.top) * ratio;
 }
 
 function lineFromEditorScroll(): number {
@@ -2315,7 +1839,7 @@ const editorScrollSync = createThrottle(() => {
 }, editorScrollSyncThrottleMs);
 
 function onEditorScroll(): void {
-  if (isRestoringDocumentScroll) {
+  if (consumeDocumentScrollRestore('editor', editorScrollTop())) {
     return;
   }
   refreshScrollSyncFromScroll('editor');
@@ -2351,7 +1875,7 @@ function onEditorFocusLineChange(): void {
 }
 
 function onPreviewScroll(event: Event): void {
-  if (isRestoringDocumentScroll) {
+  if (consumeDocumentScrollRestore('preview', (event.target as HTMLElement).scrollTop)) {
     return;
   }
   refreshScrollSyncFromScroll('preview');
@@ -2570,8 +2094,10 @@ function restoreDocumentScroll(tab: OpenTab): void {
   const previewTop = tab.previewScrollTop ?? tab.scrollTop;
   if (preview.value) {
     preview.value.scrollTop = previewTop;
+    restoredPreviewScrollTop = preview.value.scrollTop;
   }
   setEditorScrollTop(editorTop);
+  restoredEditorScrollTop = editorScrollTop();
   restoreTocScroll(tab.tocScrollTop ?? 0);
   updateActiveHeadingFromPreview();
   const restoreRevision = activeViewRevision;
@@ -2707,7 +2233,6 @@ function activateTab(tabId: string, options: { syncPersist?: boolean } = {}): vo
   }, { syncActive: false, syncPersist: options.syncPersist });
   void refreshImageAssets(tab.file.path ?? undefined);
   scheduleActiveTabRestore(tab.id, { focus: true });
-  void renderMermaid();
 }
 
 function setFile(file: MarkdownFile, scrollTop = 0, options: { external?: boolean; persist?: boolean } = {}): void {
@@ -3291,7 +2816,6 @@ function createNewMarkdownTab(content = '', name?: string): void {
   status.value = '未保存的新 Markdown 文件';
   persistTabSession({ viewMode: 'editor' }, { syncActive: false, syncPersist: true });
   scheduleActiveTabRestore(tab.id);
-  void renderMermaid();
 }
 
 async function openFile(): Promise<void> {
@@ -3451,7 +2975,6 @@ function applyFreshFileContent(file: MarkdownFile, message: string): void {
   }, { syncActive: false, deferred: true });
   void refreshImageAssets(file.path ?? undefined);
   scheduleActiveTabRestore(tab.id);
-  void renderMermaid();
 }
 
 function onMarkdownFileChanged(file: MarkdownFile): void {
@@ -3683,6 +3206,8 @@ async function exportDocument(format: 'html' | 'pdf'): Promise<void> {
     return;
   }
 
+  debouncedPreviewRender.flush();
+  await nextTick();
   await renderMermaid();
   const payload = currentExportPayload({ relativeImages: format === 'html' });
   if (!payload) {
@@ -3775,14 +3300,19 @@ function applyFormatResult(result: FormatResult): void {
   );
 }
 
-let formatShortcutGuard: { action: FormatShortcutAction; at: number } | null = null;
+let formatShortcutGuard: { action: FormatShortcutAction } | null = null;
 
 function shouldSkipDuplicateFormatShortcut(action: FormatShortcutAction): boolean {
-  const now = Date.now();
-  if (formatShortcutGuard && formatShortcutGuard.action === action && now - formatShortcutGuard.at < 80) {
+  if (formatShortcutGuard && formatShortcutGuard.action === action) {
     return true;
   }
-  formatShortcutGuard = { action, at: now };
+  const record = { action };
+  formatShortcutGuard = record;
+  queueMicrotask(() => {
+    if (formatShortcutGuard === record) {
+      formatShortcutGuard = null;
+    }
+  });
   return false;
 }
 
@@ -5392,8 +4922,8 @@ function applyMermaidTransforms(): void {
 }
 
 function mermaidThemeConfig(): Record<string, unknown> {
-  const dark = session.value.theme === 'dark';
-  const eye = session.value.theme === 'eye';
+  const dark = currentTheme.value === 'dark';
+  const eye = currentTheme.value === 'eye';
 
   return {
     startOnLoad: false,
@@ -5418,19 +4948,55 @@ function mermaidThemeConfig(): Record<string, unknown> {
   };
 }
 
+let mermaidRenderRevision = 0;
+
 async function renderMermaid(): Promise<void> {
+  const revision = ++mermaidRenderRevision;
   await nextTick();
+  if (revision !== mermaidRenderRevision) {
+    return;
+  }
   const diagrams = Array.from(preview.value?.querySelectorAll<HTMLElement>('.mermaid') ?? []);
-  if (!diagrams?.length) {
+  if (!diagrams.length) {
     return;
   }
 
+  const theme = currentTheme.value;
   const mermaid = await import('mermaid');
+  if (revision !== mermaidRenderRevision) {
+    return;
+  }
   mermaid.default.initialize(mermaidThemeConfig());
-  for (const element of diagrams) {
+  for (const [index, element] of diagrams.entries()) {
+    if (revision !== mermaidRenderRevision) {
+      return;
+    }
+    if (element.querySelector('svg')) {
+      continue;
+    }
+    const source = element.textContent ?? '';
+    const cacheKey = mermaidCacheKey(theme, index, source);
+    const cached = mermaidSvgCache.get(cacheKey);
+    if (cached) {
+      element.innerHTML = cached;
+      element.classList.remove('mermaid-error');
+      element.style.transform = '';
+      element.style.transformOrigin = '';
+      element.setAttribute('data-processed', 'true');
+      continue;
+    }
     try {
       await mermaid.default.run({ nodes: [element] });
+      if (revision !== mermaidRenderRevision) {
+        return;
+      }
+      if (element.querySelector('svg')) {
+        mermaidSvgCache.set(cacheKey, element.innerHTML);
+      }
     } catch (error) {
+      if (revision !== mermaidRenderRevision) {
+        return;
+      }
       const message = error instanceof Error ? error.message.split('\n')[0] : '请检查语法';
       element.removeAttribute('data-processed');
       element.textContent = `Mermaid 图渲染失败：${message}`;
@@ -5439,6 +5005,9 @@ async function renderMermaid(): Promise<void> {
       element.style.transformOrigin = '';
       status.value = `Mermaid 图渲染失败：${message}`;
     }
+  }
+  if (revision !== mermaidRenderRevision) {
+    return;
   }
   applyMermaidTransforms();
 }
@@ -5995,16 +5564,19 @@ watch(source, () => {
   scheduleSave();
   if (isHtmlDocument.value) {
     scheduleHtmlPreviewReload();
-  } else {
-    void renderMermaid();
   }
 });
 
 watch(previewHtml, async () => {
   await nextTick();
   if (preview.value) {
+    enhancePreviewImages(preview.value, {
+      markdownPath: currentFile.value?.path ?? null,
+      resolveAssetUrl: bridge?.assetUrl,
+    });
     makeMarkdownTablesResizable(preview.value);
     updatePreviewSearchHighlights();
+    void renderMermaid();
   }
 }, { flush: 'post' });
 
@@ -6017,10 +5589,6 @@ watch(() => [currentDocumentKind.value, currentFile.value?.path ?? null] as cons
     return;
   }
   scheduleHtmlPreviewReload();
-});
-
-watch(() => session.value.theme, () => {
-  void renderMermaid();
 });
 
 function scrollActiveTocItemIntoView(id: string): void {
@@ -6233,6 +5801,7 @@ onMounted(async () => {
   isRestoringStartup = false;
   await flushQueuedOpenRequests();
   await bridge?.notifyReadyForExternalOpen?.();
+  debouncedPreviewRender.flush();
   await renderMermaid();
   window.addEventListener('keydown', onKeyDown, true);
   window.addEventListener('click', closeFloatingMenus);

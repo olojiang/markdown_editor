@@ -4,6 +4,9 @@ const matchClass = 'preview-search-match';
 const activeMatchClass = 'preview-search-match-active';
 
 function clearHighlights(container: HTMLElement): void {
+  if (!container.querySelector(`.${matchClass}`)) {
+    return;
+  }
   container.querySelectorAll<HTMLElement>(`.${matchClass}`).forEach((highlight) => {
     highlight.replaceWith(document.createTextNode(highlight.textContent ?? ''));
   });

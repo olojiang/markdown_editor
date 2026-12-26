@@ -117,7 +117,7 @@ describe('session helpers', () => {
       editorWidth: 560,
       viewMode: 'preview',
       editorPreferences: {
-        autoSuggestionsEnabled: true,
+        autoSuggestionsEnabled: false,
         vimEnabled: false,
         configText: '{\n  "tabSize": 2,\n  "wordWrap": "on",\n  "minimap": false\n}',
         richTextPasteEnabled: false,
@@ -144,7 +144,7 @@ describe('session helpers', () => {
       editorWidth: 560,
       viewMode: 'preview',
       editorPreferences: {
-        autoSuggestionsEnabled: true,
+        autoSuggestionsEnabled: false,
         vimEnabled: false,
         configText: '{\n  "tabSize": 2,\n  "wordWrap": "on",\n  "minimap": false\n}',
         richTextPasteEnabled: false,
@@ -423,7 +423,7 @@ describe('session helpers', () => {
           vimEnabled: false,
           configText: '{\n  "tabSize": 2,\n  "wordWrap": "on",\n  "minimap": false\n}',
           richTextPasteEnabled: false,
-          autoSuggestionsEnabled: true,
+          autoSuggestionsEnabled: false,
         },
       }),
     );

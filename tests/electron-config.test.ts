@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { readStylesSource } from './style-source';
 
 describe('Electron build configuration', () => {
   it('emits CommonJS scripts so sandboxed preload can load', () => {
@@ -106,46 +107,57 @@ describe('Electron build configuration', () => {
   });
 
   it('keeps a legacy session fallback for pre-renamed app data', () => {
-    const mainSource = fs.readFileSync('electron/main.ts', 'utf8');
+    const sessionStoreSource = fs.readFileSync('electron/session-store.ts', 'utf8');
 
-    expect(mainSource).toContain("const legacySessionUserDataNames = ['markdown-editor'];");
-    expect(mainSource).toContain('readLegacySessionFallback');
-    expect(mainSource).toContain('session.legacy-fallback.loaded');
-    expect(mainSource).toContain("app.getPath('appData')");
+    expect(sessionStoreSource).toContain("const legacySessionUserDataNames = ['markdown-editor'];");
+    expect(sessionStoreSource).toContain('readLegacySessionFallback');
+    expect(sessionStoreSource).toContain('session.legacy-fallback.loaded');
+    expect(sessionStoreSource).toContain("app.getPath('appData')");
   });
 
   it('keeps 200 recent files when normalizing persisted sessions', () => {
-    const mainSource = fs.readFileSync('electron/main.ts', 'utf8');
+    const normalizationSource = fs.readFileSync('electron/session-normalization.ts', 'utf8');
+    const schemaSource = fs.readFileSync('electron/session-schema.ts', 'utf8');
 
-    expect(mainSource).toContain('const maxRecentFiles = 200;');
-    expect(mainSource).toContain('.slice(0, maxRecentFiles)');
+    expect(schemaSource).toContain('export const maxRecentFiles = 200;');
+    expect(normalizationSource).toContain('.slice(0, maxRecentFiles)');
   });
 
   it('keeps three rolling session backups and logs save snapshots', () => {
-    const mainSource = fs.readFileSync('electron/main.ts', 'utf8');
+    const sessionStoreSource = fs.readFileSync('electron/session-store.ts', 'utf8');
     const storageSource = fs.readFileSync('electron/session-storage.ts', 'utf8');
 
-    expect(mainSource).toContain('sessionBackupCount');
-    expect(mainSource).toContain('session.save.committed');
-    expect(mainSource).toContain('session.save.skipped-stale');
-    expect(mainSource).toContain('sessionWriteQueue');
-    expect(mainSource).toContain('fsSync.renameSync(tempPath, targetPath)');
+    expect(sessionStoreSource).toContain('sessionBackupCount');
+    expect(sessionStoreSource).toContain('session.save.committed');
+    expect(sessionStoreSource).toContain('session.save.skipped-stale');
+    expect(sessionStoreSource).toContain('sessionWriteQueue');
+    expect(sessionStoreSource).toContain('fsSync.renameSync(tempPath, targetPath)');
     expect(storageSource).toContain('export const sessionBackupCount = 3;');
     expect(storageSource).toContain('`${sessionPath}.bak.${index}`');
     expect(storageSource).toContain('fs.copyFileSync(sourcePath, targetPath)');
   });
 
-  it('keeps GUI-launched cloud uploads compatible with shell-defined tokens', () => {
+  it('keeps GUI-launched cloud uploads compatible with shell-defined tokens without blocking calls', () => {
     const mainSource = fs.readFileSync('electron/main.ts', 'utf8');
+    const cloudUploadSource = fs.readFileSync('electron/cloud-upload.ts', 'utf8');
+    const fileSearchSource = fs.readFileSync('electron/file-search.ts', 'utf8');
+    const shellTokenSource = fs.readFileSync('electron/shell-token.ts', 'utf8');
+    const executablePathSource = fs.readFileSync('electron/executable-path.ts', 'utf8');
 
-    expect(mainSource).toContain("from 'node:child_process';");
-    expect(mainSource).toContain('execFileSync');
-    expect(mainSource).toContain('readPfSessionTokenFromShell');
-    expect(mainSource).toContain("process.env.PF_SESSION_TOKEN?.trim() || readPfSessionTokenFromShell()");
+    expect(fileSearchSource).toContain("import { execFile } from 'node:child_process';");
+    expect(mainSource).not.toContain('execFileSync');
+    expect(cloudUploadSource).not.toContain('execFileSync');
+    expect(fileSearchSource).not.toContain('execFileSync');
+    expect(executablePathSource).not.toContain('execFileSync');
+    expect(shellTokenSource).not.toContain('execFileSync');
+    expect(cloudUploadSource).toContain('readPfSessionTokenFromShell');
+    expect(cloudUploadSource).toContain("process.env.PF_SESSION_TOKEN?.trim() || readPfSessionTokenFromShell()");
+    expect(cloudUploadSource).toContain('await bearerAuthorizationHeader()');
+    expect(fileSearchSource).toContain('await findRipgrepPath()');
   });
 
   it('keeps preview scrolling vertical and centers the cloud upload dialog', () => {
-    const stylesSource = fs.readFileSync('src/renderer/styles.less', 'utf8');
+    const stylesSource = readStylesSource();
 
     expect(stylesSource).toContain('overflow-x: hidden;');
     expect(stylesSource).toContain('overflow-y: auto;');
@@ -155,6 +167,9 @@ describe('Electron build configuration', () => {
 
   it('quits on macOS window close and supports synchronous session saving', () => {
     const mainSource = fs.readFileSync('electron/main.ts', 'utf8');
+    const appMenuSource = fs.readFileSync('electron/app-menu.ts', 'utf8');
+    const loggerSource = fs.readFileSync('electron/logger.ts', 'utf8');
+    const htmlPreviewServerSource = fs.readFileSync('electron/html-preview-server.ts', 'utf8');
     const preloadSource = fs.readFileSync('electron/preload.ts', 'utf8');
 
     expect(mainSource).toContain("app.on('window-all-closed', () => {\n  app.quit();\n});");
@@ -169,15 +184,15 @@ describe('Electron build configuration', () => {
     expect(mainSource).toContain('shell.showItemInFolder');
     expect(mainSource).toContain("'app:open-external-link'");
     expect(mainSource).toContain("'html-preview:url'");
-    expect(mainSource).toContain("htmlPreviewServer?.listen(0, '127.0.0.1'");
-    expect(mainSource).toContain("const htmlPreviewIdSearchParam = 'markdown-preview-id'");
+    expect(htmlPreviewServerSource).toContain("htmlPreviewServer?.listen(0, '127.0.0.1'");
+    expect(htmlPreviewServerSource).toContain("const htmlPreviewIdSearchParam = 'markdown-preview-id'");
     expect(mainSource).toContain('window.webContents.setWindowOpenHandler');
     expect(mainSource).toContain("window.webContents.on('will-navigate'");
     expect(mainSource).toContain('openLinkOutsideApp');
-    expect(mainSource).toContain("'Alt+Shift+I'");
+    expect(appMenuSource).toContain("'Alt+Shift+I'");
     expect(mainSource).toContain("window.webContents.toggleDevTools()");
     expect(mainSource).toContain("mainLog('devtools.shortcut-toggle'");
-    expect(mainSource).toContain("'markdown-editor-debug.log'");
+    expect(loggerSource).toContain("'markdown-editor-debug.log'");
     expect(mainSource).toContain("'app:confirm-close-sync'");
     expect(mainSource).toContain("'app:read-clipboard-sync'");
     expect(mainSource).toContain('clipboard.availableFormats()');
@@ -194,13 +209,13 @@ describe('Electron build configuration', () => {
     expect(mainSource).toContain("launchMarkdownPathConsumed ? null : markdownPathFromArgv(process.argv)");
     expect(mainSource).toContain("window.webContents.on('before-input-event'");
     expect(mainSource).not.toContain('markdown:toggle-editor-shortcut');
-    expect(mainSource).toContain("commandMenuItem('阅读/编辑模式', 'toggle-editor', 'CmdOrCtrl+E')");
-    expect(mainSource).toContain("commandMenuItem('显示/隐藏预览', 'toggle-preview', 'CmdOrCtrl+P')");
-    expect(mainSource).toContain('buildApplicationMenu');
-    expect(mainSource).toContain("label: '文件'");
-    expect(mainSource).toContain("label: '插入'");
-    expect(mainSource).toContain("label: '资源'");
-    expect(mainSource).toContain("'app:menu-command'");
+    expect(appMenuSource).toContain("commandMenuItem('阅读/编辑模式', 'toggle-editor', 'CmdOrCtrl+E'");
+    expect(appMenuSource).toContain("commandMenuItem('显示/隐藏预览', 'toggle-preview', 'CmdOrCtrl+P'");
+    expect(appMenuSource).toContain('buildApplicationMenu');
+    expect(appMenuSource).toContain("label: '文件'");
+    expect(appMenuSource).toContain("label: '插入'");
+    expect(appMenuSource).toContain("label: '资源'");
+    expect(appMenuSource).toContain("'app:menu-command'");
     expect(preloadSource).toContain("ipcRenderer.on('app:menu-command'");
     expect(preloadSource).toContain("ipcRenderer.sendSync('session:save-sync'");
     expect(preloadSource).toContain("notifyReadyForExternalOpen");

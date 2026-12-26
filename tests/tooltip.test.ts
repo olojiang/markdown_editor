@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { readStylesSource } from './style-source';
 
 function rendererSourceFiles(directory = 'src/renderer'): string[] {
   return fs.readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
@@ -44,7 +45,7 @@ function buttonStartTags(source: string): Array<{ line: number; tag: string }> {
 
 describe('tooltip policy', () => {
   it('does not render a second CSS tooltip from icon button aria labels', () => {
-    const stylesSource = fs.readFileSync('src/renderer/styles.less', 'utf8');
+    const stylesSource = readStylesSource();
 
     expect(stylesSource).not.toMatch(/\.icon-button[^\{]*::after\s*\{[^}]*content:\s*attr\(aria-label\)/s);
   });

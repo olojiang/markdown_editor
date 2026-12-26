@@ -1,9 +1,9 @@
-import fs from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { readStylesSource } from './style-source';
 
 describe('preview styles', () => {
   it('keeps automatic table-of-contents scrolling instant', () => {
-    const stylesSource = fs.readFileSync('src/renderer/styles.less', 'utf8');
+    const stylesSource = readStylesSource();
     const tocStart = stylesSource.indexOf('.toc-content {');
     const tocEnd = stylesSource.indexOf('\n}', tocStart);
 
@@ -11,7 +11,7 @@ describe('preview styles', () => {
   });
 
   it('keeps Markdown heading sizes descending inside the article preview', () => {
-    const stylesSource = fs.readFileSync('src/renderer/styles.less', 'utf8');
+    const stylesSource = readStylesSource();
     const previewStart = stylesSource.indexOf('.preview {');
     const previewEnd = stylesSource.indexOf('.html-preview-frame', previewStart);
     const previewStyles = stylesSource.slice(previewStart, previewEnd);
@@ -24,7 +24,7 @@ describe('preview styles', () => {
   });
 
   it('keeps nested Markdown list indentation compact in the article preview', () => {
-    const stylesSource = fs.readFileSync('src/renderer/styles.less', 'utf8');
+    const stylesSource = readStylesSource();
     const previewStart = stylesSource.indexOf('.preview {');
     const previewEnd = stylesSource.indexOf('.html-preview-frame', previewStart);
     const previewStyles = stylesSource.slice(previewStart, previewEnd);
@@ -35,7 +35,7 @@ describe('preview styles', () => {
   });
 
   it('keeps long Markdown cell values from squeezing neighboring columns', () => {
-    const stylesSource = fs.readFileSync('src/renderer/styles.less', 'utf8');
+    const stylesSource = readStylesSource();
     const previewStart = stylesSource.indexOf('.preview {');
     const previewEnd = stylesSource.indexOf('.html-preview-frame', previewStart);
     const previewStyles = stylesSource.slice(previewStart, previewEnd);
@@ -47,7 +47,7 @@ describe('preview styles', () => {
   });
 
   it('lets Mermaid diagram indicators use available toolbar space without a native scrollbar', () => {
-    const stylesSource = fs.readFileSync('src/renderer/styles.less', 'utf8');
+    const stylesSource = readStylesSource();
     const indicatorsStart = stylesSource.indexOf('.mermaid-page-indicators {');
     const indicatorsEnd = stylesSource.indexOf('\n}', indicatorsStart);
     const indicatorsStyles = stylesSource.slice(indicatorsStart, indicatorsEnd);
@@ -59,7 +59,7 @@ describe('preview styles', () => {
   });
 
   it('scales fullscreen Mermaid diagrams to fill the modal viewport', () => {
-    const stylesSource = fs.readFileSync('src/renderer/styles.less', 'utf8');
+    const stylesSource = readStylesSource();
     const canvasStart = stylesSource.indexOf('.mermaid-modal-canvas {');
     const canvasEnd = stylesSource.indexOf('.image-modal-canvas {', canvasStart);
     const canvasStyles = stylesSource.slice(canvasStart, canvasEnd);

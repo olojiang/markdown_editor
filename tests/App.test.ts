@@ -99,6 +99,24 @@ async function enableRichPasteConversion(wrapper: ReturnType<typeof mount>): Pro
   await nextTick();
 }
 
+const mountedAppWrappers: ReturnType<typeof mount>[] = [];
+
+function mountApp(...args: Parameters<typeof mount>): ReturnType<typeof mount> {
+  const wrapper = mount(...args);
+  mountedAppWrappers.push(wrapper);
+  return wrapper;
+}
+
+afterEach(() => {
+  while (mountedAppWrappers.length > 0) {
+    try {
+      mountedAppWrappers.pop()?.unmount();
+    } catch {
+      // Some tests unmount explicitly before remounting.
+    }
+  }
+});
+
 describe('App', () => {
   beforeEach(() => {
     vi.useRealTimers();
@@ -201,7 +219,7 @@ describe('App', () => {
   });
 
   it('restores the last markdown file on launch', async () => {
-    const wrapper = mount(App);
+    const wrapper = mountApp(App);
     await vi.dynamicImportSettled();
 
     expect(window.markdownBridge?.readLastMarkdownFile).toHaveBeenCalled();
@@ -230,7 +248,7 @@ describe('App', () => {
       external: true,
     });
 
-    const wrapper = mount(App);
+    const wrapper = mountApp(App);
     await vi.dynamicImportSettled();
 
     expect(window.markdownBridge?.readLastMarkdownFile).not.toHaveBeenCalled();
@@ -249,7 +267,7 @@ describe('App', () => {
   });
 
   it('switches and persists theme modes', async () => {
-    const wrapper = mount(App);
+    const wrapper = mountApp(App);
     await vi.dynamicImportSettled();
 
     await wrapper.find('[data-testid="theme-dark"]').trigger('click');
@@ -266,7 +284,7 @@ describe('App', () => {
   });
 
   it('switches between reader and editor modes', async () => {
-    const wrapper = mount(App);
+    const wrapper = mountApp(App);
     await vi.dynamicImportSettled();
 
     await wrapper.find('[data-testid="toggle-editor"]').trigger('click');
@@ -278,7 +296,7 @@ describe('App', () => {
   });
 
   it('toggles Vim mode and persists the editor preference', async () => {
-    const wrapper = mount(App);
+    const wrapper = mountApp(App);
     await vi.dynamicImportSettled();
 
     await wrapper.find('[data-testid="toggle-vim-mode"]').trigger('click');
@@ -293,7 +311,7 @@ describe('App', () => {
   });
 
   it('toggles automatic editor suggestions and persists the editor preference', async () => {
-    const wrapper = mount(App);
+    const wrapper = mountApp(App);
     await vi.dynamicImportSettled();
 
     const toggle = wrapper.find('[data-testid="toggle-auto-suggestions"]');
@@ -316,7 +334,7 @@ describe('App', () => {
   });
 
   it('defaults rich text paste conversion off and persists the selected mode', async () => {
-    const wrapper = mount(App);
+    const wrapper = mountApp(App);
     await vi.dynamicImportSettled();
 
     expect(wrapper.find('[data-testid="rich-paste-off"]').classes()).toContain('active');
@@ -350,7 +368,7 @@ describe('App', () => {
       theme: 'light',
     });
 
-    const wrapper = mount(App);
+    const wrapper = mountApp(App);
     await vi.dynamicImportSettled();
 
     expect(wrapper.find('[data-testid="rich-paste-on"]').classes()).toContain('active');
@@ -358,7 +376,7 @@ describe('App', () => {
   });
 
   it('edits and validates custom Monaco and Vim configuration JSON', async () => {
-    const wrapper = mount(App);
+    const wrapper = mountApp(App);
     await vi.dynamicImportSettled();
 
     await wrapper.find('[data-testid="open-editor-config"]').trigger('click');
@@ -387,7 +405,7 @@ describe('App', () => {
   });
 
   it('updates the preview when source changes', async () => {
-    const wrapper = mount(App);
+    const wrapper = mountApp(App);
     await vi.dynamicImportSettled();
 
     await wrapper.find('[data-testid="editor"]').setValue('# Changed');
@@ -396,7 +414,7 @@ describe('App', () => {
   });
 
   it('disables save until the source changes', async () => {
-    const wrapper = mount(App);
+    const wrapper = mountApp(App);
     await vi.dynamicImportSettled();
 
     const saveButton = wrapper.find<HTMLButtonElement>('[data-testid="save-file"]');
@@ -411,7 +429,7 @@ describe('App', () => {
   });
 
   it('exports the rendered document as HTML and PDF', async () => {
-    const wrapper = mount(App);
+    const wrapper = mountApp(App);
     await vi.dynamicImportSettled();
 
     await wrapper.find('[data-testid="export-html"]').trigger('click');
@@ -432,7 +450,7 @@ describe('App', () => {
   });
 
   it('inserts Markdown snippets from the formatting toolbar', async () => {
-    const wrapper = mount(App);
+    const wrapper = mountApp(App);
     await vi.dynamicImportSettled();
 
     await wrapper.find('[data-testid="insert-table"]').trigger('click');
@@ -448,7 +466,7 @@ describe('App', () => {
   });
 
   it('toggles bold, italic, and quote from format toolbar buttons', async () => {
-    const wrapper = mount(App);
+    const wrapper = mountApp(App);
     await vi.dynamicImportSettled();
 
     const editorEl = wrapper.find<HTMLTextAreaElement>('[data-testid="editor"]').element;
@@ -476,7 +494,7 @@ describe('App', () => {
   });
 
   it('toggles code block, ordered list, and unordered list from toolbar', async () => {
-    const wrapper = mount(App);
+    const wrapper = mountApp(App);
     await vi.dynamicImportSettled();
 
     const editorEl = wrapper.find<HTMLTextAreaElement>('[data-testid="editor"]').element;
@@ -513,7 +531,7 @@ describe('App', () => {
   });
 
   it('changes heading level via heading dropdown with shortcut hints', async () => {
-    const wrapper = mount(App);
+    const wrapper = mountApp(App);
     await vi.dynamicImportSettled();
 
     const editorEl = wrapper.find<HTMLTextAreaElement>('[data-testid="editor"]').element;
@@ -533,7 +551,7 @@ describe('App', () => {
   });
 
   it('matches Alt shortcuts via event.code even when event.key is a Mac special char', async () => {
-    const wrapper = mount(App);
+    const wrapper = mountApp(App);
     await vi.dynamicImportSettled();
 
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'e', metaKey: true }));
@@ -559,7 +577,7 @@ describe('App', () => {
   });
 
   it('applies bold from editor keydown when editor is focused', async () => {
-    const wrapper = mount(App);
+    const wrapper = mountApp(App);
     await vi.dynamicImportSettled();
 
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'e', metaKey: true }));
@@ -585,7 +603,7 @@ describe('App', () => {
   });
 
   it('applies italic with Cmd+Alt+I keyboard shortcut', async () => {
-    const wrapper = mount(App);
+    const wrapper = mountApp(App);
     await vi.dynamicImportSettled();
 
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'e', metaKey: true }));
@@ -604,7 +622,7 @@ describe('App', () => {
   });
 
   it('toggles heading via Cmd+Alt+number shortcuts', async () => {
-    const wrapper = mount(App);
+    const wrapper = mountApp(App);
     await vi.dynamicImportSettled();
 
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'e', metaKey: true }));
@@ -627,7 +645,7 @@ describe('App', () => {
   });
 
   it('applies quote with Cmd+Alt+Q and list with Cmd+Alt+U/O shortcuts', async () => {
-    const wrapper = mount(App);
+    const wrapper = mountApp(App);
     await vi.dynamicImportSettled();
 
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'e', metaKey: true }));
@@ -661,7 +679,7 @@ describe('App', () => {
   });
 
   it('Cmd+Alt+0 does not reset zoom but sets normal text heading', async () => {
-    const wrapper = mount(App);
+    const wrapper = mountApp(App);
     await vi.dynamicImportSettled();
 
     window.dispatchEvent(new KeyboardEvent('keydown', { key: '+', metaKey: true }));
@@ -685,7 +703,7 @@ describe('App', () => {
   });
 
   it('does not trigger format shortcuts when editor is not visible', async () => {
-    const wrapper = mount(App);
+    const wrapper = mountApp(App);
     await vi.dynamicImportSettled();
 
     expect(wrapper.classes()).toContain('reader-mode');
@@ -702,7 +720,7 @@ describe('App', () => {
   });
 
   it('wraps selection with code shortcut Cmd+Alt+Shift+C', async () => {
-    const wrapper = mount(App);
+    const wrapper = mountApp(App);
     await vi.dynamicImportSettled();
 
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'e', metaKey: true }));
@@ -740,7 +758,7 @@ describe('App', () => {
   });
 
   it('imports image assets and inserts relative image markdown', async () => {
-    const wrapper = mount(App);
+    const wrapper = mountApp(App);
     await vi.dynamicImportSettled();
 
     await wrapper.find('[data-testid="import-image"]').trigger('click');
@@ -790,7 +808,7 @@ describe('App', () => {
     };
     vi.mocked(window.markdownBridge!.saveImageAsset).mockResolvedValue(pastedAsset);
 
-    const wrapper = mount(App);
+    const wrapper = mountApp(App);
     await vi.dynamicImportSettled();
     const editor = wrapper.find<HTMLTextAreaElement>('[data-testid="editor"]').element;
     const file = {
@@ -822,7 +840,7 @@ describe('App', () => {
   });
 
   it('converts rich text clipboard HTML to Markdown when pasting into a Markdown file', async () => {
-    const wrapper = mount(App);
+    const wrapper = mountApp(App);
     await vi.dynamicImportSettled();
     await enableRichPasteConversion(wrapper);
 
@@ -853,7 +871,7 @@ describe('App', () => {
   });
 
   it('downloads images embedded in rich clipboard HTML and inserts local asset links', async () => {
-    const wrapper = mount(App);
+    const wrapper = mountApp(App);
     await vi.dynamicImportSettled();
     await enableRichPasteConversion(wrapper);
 
@@ -888,7 +906,7 @@ describe('App', () => {
       html: '<h2>Why Impeccable?</h2><p>Use <strong>7 files</strong> and <a href="https://example.com">source</a>.</p><ul><li><code>polish</code></li></ul>',
       text: 'Why Impeccable?\nUse 7 files and source.\npolish',
     });
-    const wrapper = mount(App);
+    const wrapper = mountApp(App);
     await vi.dynamicImportSettled();
     await enableRichPasteConversion(wrapper);
 
@@ -925,7 +943,7 @@ describe('App', () => {
       html: '<h2>Why Impeccable?</h2><p>Use <strong>7 files</strong> and <a href="https://example.com">source</a>.</p><ul><li><code>polish</code></li></ul>',
       text: 'Why Impeccable?\nUse 7 files and source.\npolish',
     });
-    const wrapper = mount(App);
+    const wrapper = mountApp(App);
     await vi.dynamicImportSettled();
     await enableRichPasteConversion(wrapper);
 
@@ -960,7 +978,7 @@ describe('App', () => {
       html: '<h2>Clipboard Heading</h2><p>Use <strong>rich</strong> text.</p>',
       text: 'Clipboard Heading\nUse rich text.',
     });
-    const wrapper = mount(App);
+    const wrapper = mountApp(App);
     await vi.dynamicImportSettled();
     await enableRichPasteConversion(wrapper);
 
@@ -1024,7 +1042,7 @@ describe('App', () => {
     };
     vi.mocked(window.markdownBridge!.saveImageAsset).mockResolvedValue(pastedAsset);
 
-    const wrapper = mount(App);
+    const wrapper = mountApp(App);
     await vi.dynamicImportSettled();
 
     const editor = wrapper.find<HTMLTextAreaElement>('[data-testid="editor"]').element;
@@ -1094,7 +1112,7 @@ describe('App', () => {
     };
     vi.mocked(window.markdownBridge!.saveImageAsset).mockResolvedValue(pastedAsset);
 
-    const wrapper = mount(App);
+    const wrapper = mountApp(App);
     await vi.dynamicImportSettled();
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 't', metaKey: true }));
     await vi.dynamicImportSettled();
@@ -1132,7 +1150,7 @@ describe('App', () => {
     });
     vi.mocked(window.markdownBridge!.saveMarkdownFileAs).mockResolvedValue(null);
 
-    const wrapper = mount(App);
+    const wrapper = mountApp(App);
     await vi.dynamicImportSettled();
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 't', metaKey: true }));
     await vi.dynamicImportSettled();
@@ -1160,7 +1178,7 @@ describe('App', () => {
     });
     vi.mocked(window.markdownBridge!.readClipboardImage!).mockResolvedValue(null);
 
-    const wrapper = mount(App);
+    const wrapper = mountApp(App);
     await vi.dynamicImportSettled();
 
     const editor = wrapper.find<HTMLTextAreaElement>('[data-testid="editor"]').element;
@@ -1181,7 +1199,7 @@ describe('App', () => {
   });
 
   it('leaves rich HTML paste alone when Markdown conversion is disabled', async () => {
-    const wrapper = mount(App);
+    const wrapper = mountApp(App);
     await vi.dynamicImportSettled();
 
     const editor = wrapper.find<HTMLTextAreaElement>('[data-testid="editor"]').element;
@@ -1211,7 +1229,7 @@ describe('App', () => {
       html: '<pre><code>node ./bin/novel-main-character.js \'/Users/hunter/Downloads/Novel\' --top 5</code></pre>',
       text: 'node ./bin/novel-main-character.js \'/Users/hunter/Downloads/Novel\' --top 5',
     });
-    const wrapper = mount(App);
+    const wrapper = mountApp(App);
     await vi.dynamicImportSettled();
     await enableRichPasteConversion(wrapper);
 
@@ -1242,7 +1260,7 @@ describe('App', () => {
       value: undefined,
     });
 
-    const wrapper = mount(App);
+    const wrapper = mountApp(App);
     await vi.dynamicImportSettled();
     await wrapper.find('[data-testid="image-upload-cloud"]').trigger('click');
 
@@ -1294,7 +1312,7 @@ describe('App', () => {
       value: undefined,
     });
 
-    const wrapper = mount(App);
+    const wrapper = mountApp(App);
     await vi.dynamicImportSettled();
     await wrapper.find('[data-testid="image-upload-cloud"]').trigger('click');
 
@@ -1371,7 +1389,7 @@ describe('App', () => {
       },
     });
 
-    const wrapper = mount(App, {
+    const wrapper = mountApp(App, {
       global: { stubs: { MarkdownMonacoEditor: EditorStub } },
     });
     await vi.dynamicImportSettled();
@@ -1391,7 +1409,7 @@ describe('App', () => {
   });
 
   it('exposes an undoable replaceRange method on the editor component', async () => {
-    const wrapper = mount(App);
+    const wrapper = mountApp(App);
     await vi.dynamicImportSettled();
     const editorWrapper = wrapper.findComponent(MarkdownMonacoEditor);
     const editor = wrapper.find<HTMLTextAreaElement>('[data-testid="editor"]').element;
@@ -1412,7 +1430,7 @@ describe('App', () => {
   });
 
   it('enables cloud image upload mode from the toolbar entry', async () => {
-    const wrapper = mount(App);
+    const wrapper = mountApp(App);
     await vi.dynamicImportSettled();
 
     await wrapper.find('[data-testid="cloud-image-upload"]').trigger('click');
@@ -1429,7 +1447,7 @@ describe('App', () => {
       subDir: '/2026-05-06',
     }));
 
-    const wrapper = mount(App);
+    const wrapper = mountApp(App);
     await vi.dynamicImportSettled();
 
     expect(wrapper.find('[data-testid="image-upload-cloud"]').classes()).toContain('active');
@@ -1439,7 +1457,7 @@ describe('App', () => {
   });
 
   it('syncs preview position when the editor scrolls', async () => {
-    const wrapper = mount(App);
+    const wrapper = mountApp(App);
     await vi.dynamicImportSettled();
     await wrapper.find('[data-testid="toggle-editor"]').trigger('click');
 
@@ -1457,7 +1475,7 @@ describe('App', () => {
   });
 
   it('syncs editor scrolling to preview source anchors relative to the preview pane', async () => {
-    const wrapper = mount(App);
+    const wrapper = mountApp(App);
     await vi.dynamicImportSettled();
     await wrapper.find('[data-testid="toggle-editor"]').trigger('click');
 
@@ -1483,7 +1501,7 @@ describe('App', () => {
   });
 
   it('keeps the preview stationary when the editor cursor moves inside its viewport', async () => {
-    const wrapper = mount(App);
+    const wrapper = mountApp(App);
     await vi.dynamicImportSettled();
     await wrapper.find('[data-testid="toggle-editor"]').trigger('click');
 
@@ -1513,7 +1531,7 @@ describe('App', () => {
   });
 
   it('keeps the preview stationary when the cursor moves in a scrolled editor', async () => {
-    const wrapper = mount(App);
+    const wrapper = mountApp(App);
     await vi.dynamicImportSettled();
     await wrapper.find('[data-testid="toggle-editor"]').trigger('click');
 
@@ -1555,7 +1573,7 @@ describe('App', () => {
       ].join('\n'),
     });
 
-    const wrapper = mount(App);
+    const wrapper = mountApp(App);
     await vi.dynamicImportSettled();
 
     expect(wrapper.find('[data-testid="preview"]').exists()).toBe(false);
@@ -1624,7 +1642,7 @@ describe('App', () => {
       },
     });
 
-    const wrapper = mount(App, {
+    const wrapper = mountApp(App, {
       global: {
         stubs: {
           MarkdownMonacoEditor: EditorStub,
@@ -1645,7 +1663,7 @@ describe('App', () => {
 
   it('debounces persisted scroll positions and keeps the latest value', async () => {
     vi.useFakeTimers();
-    const wrapper = mount(App);
+    const wrapper = mountApp(App);
     await vi.dynamicImportSettled();
     await wrapper.find('[data-testid="toggle-editor"]').trigger('click');
     vi.mocked(window.markdownBridge!.saveSession).mockClear();
@@ -1676,7 +1694,7 @@ describe('App', () => {
   });
 
   it('syncs editor position when the preview scrolls', async () => {
-    const wrapper = mount(App);
+    const wrapper = mountApp(App);
     await vi.dynamicImportSettled();
     await wrapper.find('[data-testid="toggle-editor"]').trigger('click');
 
@@ -1698,7 +1716,7 @@ describe('App', () => {
     };
     vi.mocked(window.markdownBridge!.readLastMarkdownFile).mockResolvedValue(longFile);
 
-    const wrapper = mount(App);
+    const wrapper = mountApp(App);
     await vi.dynamicImportSettled();
     await wrapper.find('[data-testid="toggle-editor"]').trigger('click');
 
@@ -1724,7 +1742,7 @@ describe('App', () => {
     };
     vi.mocked(window.markdownBridge!.readLastMarkdownFile).mockResolvedValue(longFile);
 
-    const wrapper = mount(App);
+    const wrapper = mountApp(App);
     await vi.dynamicImportSettled();
     await wrapper.find('[data-testid="toggle-editor"]').trigger('click');
 
@@ -1751,7 +1769,7 @@ describe('App', () => {
   });
 
   it('keeps live preview scroll positions isolated while switching tabs', async () => {
-    const wrapper = mount(App);
+    const wrapper = mountApp(App);
     await vi.dynamicImportSettled();
 
     const preview = wrapper.find<HTMLElement>('[data-testid="preview"]').element;
@@ -1779,7 +1797,7 @@ describe('App', () => {
   });
 
   it('shows a floating scroll-to-top button only when the active document is scrolled', async () => {
-    const wrapper = mount(App);
+    const wrapper = mountApp(App);
     await vi.dynamicImportSettled();
 
     const preview = wrapper.find<HTMLElement>('[data-testid="preview"]').element;
@@ -1800,7 +1818,7 @@ describe('App', () => {
   });
 
   it('toggles fullscreen preview mode', async () => {
-    const wrapper = mount(App);
+    const wrapper = mountApp(App);
     await vi.dynamicImportSettled();
 
     expect(wrapper.get('[data-testid="preview-panel"]').find('[data-testid="fullscreen-preview"]').exists()).toBe(true);
@@ -1811,7 +1829,7 @@ describe('App', () => {
   });
 
   it('keeps preview visible when entering fullscreen from editor-only mode', async () => {
-    const wrapper = mount(App);
+    const wrapper = mountApp(App);
     await vi.dynamicImportSettled();
 
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'p', metaKey: true }));
@@ -1828,7 +1846,7 @@ describe('App', () => {
   });
 
   it('exits fullscreen preview to split with Cmd+E and to editor with Cmd+P', async () => {
-    const wrapper = mount(App);
+    const wrapper = mountApp(App);
     await vi.dynamicImportSettled();
 
     await wrapper.find('[data-testid="fullscreen-preview"]').trigger('click');
@@ -1868,7 +1886,7 @@ describe('App', () => {
   });
 
   it('restores the base view mode after exiting fullscreen preview', async () => {
-    const wrapper = mount(App);
+    const wrapper = mountApp(App);
     await vi.dynamicImportSettled();
 
     await wrapper.find('[data-testid="fullscreen-preview"]').trigger('click');
@@ -1902,7 +1920,7 @@ describe('App', () => {
       'graph TD\nE-->F',
       '```',
     ].join('\n');
-    const wrapper = mount(App);
+    const wrapper = mountApp(App);
     await vi.dynamicImportSettled();
     await wrapper.find('[data-testid="editor"]').setValue(content);
     await vi.dynamicImportSettled();
@@ -1943,7 +1961,7 @@ describe('App', () => {
   });
 
   it('opens rendered Mermaid diagrams in fullscreen', async () => {
-    const wrapper = mount(App);
+    const wrapper = mountApp(App);
     await vi.dynamicImportSettled();
     attachRenderedMermaidSvg(wrapper);
 
@@ -1954,7 +1972,7 @@ describe('App', () => {
   });
 
   it('zooms, resets, and drags fullscreen Mermaid diagrams', async () => {
-    const wrapper = mount(App);
+    const wrapper = mountApp(App);
     await vi.dynamicImportSettled();
     attachRenderedMermaidSvg(wrapper);
 
@@ -1991,7 +2009,7 @@ describe('App', () => {
     Object.defineProperty(URL, 'revokeObjectURL', { configurable: true, value: revokeObjectUrl });
     const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
 
-    const wrapper = mount(App);
+    const wrapper = mountApp(App);
     await vi.dynamicImportSettled();
     attachRenderedMermaidSvg(wrapper);
 
@@ -2003,7 +2021,7 @@ describe('App', () => {
   });
 
   it('wraps preview images with bounded image actions', async () => {
-    const wrapper = mount(App);
+    const wrapper = mountApp(App);
     await vi.dynamicImportSettled();
 
     await wrapper.find('[data-testid="editor"]').setValue('# Images\n\n![Diagram](readme.assets/diagram.png)');
@@ -2028,7 +2046,7 @@ describe('App', () => {
       value: { writeText },
     });
 
-    const wrapper = mount(App);
+    const wrapper = mountApp(App);
     await vi.dynamicImportSettled();
 
     await wrapper.find('[data-testid="editor"]').setValue('```python\nprint("hello")\n```');
@@ -2046,7 +2064,7 @@ describe('App', () => {
   });
 
   it('opens preview links outside the Electron window', async () => {
-    const wrapper = mount(App);
+    const wrapper = mountApp(App);
     await vi.dynamicImportSettled();
 
     await wrapper.find('[data-testid="editor"]').setValue('[Apple](https://apple.com/account)');
@@ -2059,7 +2077,7 @@ describe('App', () => {
   });
 
   it('keeps same-document preview anchors inside the preview', async () => {
-    const wrapper = mount(App);
+    const wrapper = mountApp(App);
     await vi.dynamicImportSettled();
 
     await wrapper.find('[data-testid="editor"]').setValue('# Title\n\n[Jump](#title)');
@@ -2080,7 +2098,7 @@ describe('App', () => {
       blob: vi.fn().mockResolvedValue(new Blob(['image'], { type: 'image/png' })),
     }));
 
-    const wrapper = mount(App);
+    const wrapper = mountApp(App);
     await vi.dynamicImportSettled();
 
     await wrapper.find('[data-testid="editor"]').setValue('# Images\n\n![Diagram](https://example.com/diagram.png)');
@@ -2120,7 +2138,7 @@ describe('App', () => {
   });
 
   it('filters the table of contents', async () => {
-    const wrapper = mount(App);
+    const wrapper = mountApp(App);
     await vi.dynamicImportSettled();
 
     await wrapper.find('[data-testid="toc-search"]').setValue('beta');
@@ -2130,7 +2148,7 @@ describe('App', () => {
   });
 
   it('highlights the active heading after a table-of-contents jump', async () => {
-    const wrapper = mount(App);
+    const wrapper = mountApp(App);
     await vi.dynamicImportSettled();
 
     const betaLink = wrapper.findAll('.toc-link').find((link) => link.text() === 'Beta');
@@ -2140,7 +2158,7 @@ describe('App', () => {
   });
 
   it('jumps from the table of contents using preview-relative heading positions', async () => {
-    const wrapper = mount(App);
+    const wrapper = mountApp(App);
     await vi.dynamicImportSettled();
     await wrapper.find('[data-testid="toggle-editor"]').trigger('click');
 
@@ -2189,7 +2207,7 @@ describe('App', () => {
     vi.mocked(window.markdownBridge!.readLastMarkdownFile).mockResolvedValue(adjacentHeadingsFile);
     vi.mocked(window.markdownBridge!.openMarkdownFile).mockResolvedValue(adjacentHeadingsFile);
 
-    const wrapper = mount(App);
+    const wrapper = mountApp(App);
     await vi.dynamicImportSettled();
 
     const preview = wrapper.find<HTMLElement>('[data-testid="preview"]').element;
@@ -2279,7 +2297,7 @@ describe('App', () => {
       },
     });
 
-    const wrapper = mount(App, {
+    const wrapper = mountApp(App, {
       global: {
         stubs: {
           MarkdownMonacoEditor: EditorStub,
@@ -2326,7 +2344,7 @@ describe('App', () => {
   });
 
   it('opens a recent file and moves it to the front of the LRU list', async () => {
-    const wrapper = mount(App);
+    const wrapper = mountApp(App);
     await vi.dynamicImportSettled();
 
     await openRecentFileFromMenu(wrapper, recentFile.name);
@@ -2356,7 +2374,7 @@ describe('App', () => {
       viewMode: 'preview',
       theme: 'light',
     });
-    const wrapper = mount(App);
+    const wrapper = mountApp(App);
     await vi.dynamicImportSettled();
 
     await wrapper.find('[data-testid="recent-files"]').trigger('click');
@@ -2393,7 +2411,7 @@ describe('App', () => {
       viewMode: 'preview',
       theme: 'light',
     });
-    const wrapper = mount(App);
+    const wrapper = mountApp(App);
     await vi.dynamicImportSettled();
 
     await wrapper.find('[data-testid="recent-files"]').trigger('click');
@@ -2414,7 +2432,7 @@ describe('App', () => {
       filePath: null, tabs: [], activeTabId: null, recentFiles,
       scrollTop: 0, tocWidth: 260, editorWidth: 560,
     });
-    const wrapper = mount(App);
+    const wrapper = mountApp(App);
     await vi.dynamicImportSettled();
     await wrapper.find('[data-testid="recent-files"]').trigger('click');
     await nextTick();
@@ -2428,7 +2446,7 @@ describe('App', () => {
   });
 
   it('removes a recent file from the custom recent menu without opening it', async () => {
-    const wrapper = mount(App);
+    const wrapper = mountApp(App);
     await vi.dynamicImportSettled();
 
     await wrapper.find('[data-testid="recent-files"]').trigger('click');
@@ -2447,7 +2465,7 @@ describe('App', () => {
   });
 
   it('keeps an open file in the recent menu when delete is clicked', async () => {
-    const wrapper = mount(App);
+    const wrapper = mountApp(App);
     await vi.dynamicImportSettled();
 
     await wrapper.find('[data-testid="recent-files"]').trigger('click');
@@ -2488,7 +2506,7 @@ describe('App', () => {
         name: filePath.split('/').pop() ?? 'file.md',
       };
     });
-    const wrapper = mount(App);
+    const wrapper = mountApp(App);
     await vi.dynamicImportSettled();
 
     await openRecentFileFromMenu(wrapper, recentFile.name);
@@ -2499,7 +2517,7 @@ describe('App', () => {
   });
 
   it('opens different files in tabs and switches between them', async () => {
-    const wrapper = mount(App);
+    const wrapper = mountApp(App);
     await vi.dynamicImportSettled();
 
     await openRecentFileFromMenu(wrapper, recentFile.name);
@@ -2552,7 +2570,7 @@ describe('App', () => {
       theme: 'light',
     });
 
-    const wrapper = mount(App);
+    const wrapper = mountApp(App);
     await vi.dynamicImportSettled();
 
     expect(window.markdownBridge?.readMarkdownFile).toHaveBeenCalledWith(openFile.path);
@@ -2597,7 +2615,7 @@ describe('App', () => {
       return { ...(filePath === secondFile.path ? secondFile : openFile), path: filePath };
     });
 
-    const wrapper = mount(App);
+    const wrapper = mountApp(App);
     await vi.dynamicImportSettled();
     await vi.waitFor(() => expect(window.markdownBridge?.readMarkdownFile).toHaveBeenCalledTimes(3));
 
@@ -2631,7 +2649,7 @@ describe('App', () => {
       return { ...openFile, path: filePath };
     });
 
-    const wrapper = mount(App);
+    const wrapper = mountApp(App);
     await vi.dynamicImportSettled();
     await vi.waitFor(() => expect(window.markdownBridge?.saveSession).toHaveBeenCalled());
 
@@ -2666,7 +2684,7 @@ describe('App', () => {
       theme: 'light',
     });
 
-    const wrapper = mount(App);
+    const wrapper = mountApp(App);
     await vi.dynamicImportSettled();
     expect(wrapper.find('[data-testid="tab-readme.md"]').exists()).toBe(true);
 
@@ -2706,7 +2724,7 @@ describe('App', () => {
       theme: 'light',
     });
 
-    const wrapper = mount(App);
+    const wrapper = mountApp(App);
     await vi.dynamicImportSettled();
 
     await wrapper.find('[data-testid="tab-readme.md"]').trigger('click');
@@ -2725,7 +2743,7 @@ describe('App', () => {
     };
     vi.mocked(window.markdownBridge!.openMarkdownFile).mockResolvedValue(otherFile);
 
-    const wrapper = mount(App);
+    const wrapper = mountApp(App);
     await vi.dynamicImportSettled();
     await wrapper.find('[data-testid="toggle-editor"]').trigger('click');
 
@@ -2773,7 +2791,7 @@ describe('App', () => {
   });
 
   it('keeps edit, preview, and fullscreen view state isolated per tab', async () => {
-    const wrapper = mount(App);
+    const wrapper = mountApp(App);
     await vi.dynamicImportSettled();
 
     await wrapper.find('[data-testid="toggle-editor"]').trigger('click');
@@ -2843,7 +2861,7 @@ describe('App', () => {
       theme: 'light',
     });
 
-    const wrapper = mount(App);
+    const wrapper = mountApp(App);
     await vi.dynamicImportSettled();
 
     const workspace = wrapper.find<HTMLElement>('.workspace');
@@ -2887,7 +2905,7 @@ describe('App', () => {
       theme: 'light',
     });
 
-    const wrapper = mount(App);
+    const wrapper = mountApp(App);
     await vi.dynamicImportSettled();
 
     expect(wrapper.find<HTMLElement>('.workspace').element.style.gridTemplateColumns).toContain('700px');
@@ -2898,7 +2916,7 @@ describe('App', () => {
   });
 
   it('shows editor line and cursor position in the editor status bar', async () => {
-    const wrapper = mount(App);
+    const wrapper = mountApp(App);
     await vi.dynamicImportSettled();
 
     await wrapper.find('[data-testid="toggle-editor"]').trigger('click');
@@ -2913,7 +2931,7 @@ describe('App', () => {
   });
 
   it('shows file size and last modified time in the editor status bar', async () => {
-    const wrapper = mount(App);
+    const wrapper = mountApp(App);
     await vi.dynamicImportSettled();
 
     const statusbarText = wrapper.find('[data-testid="editor-statusbar"]').text();
@@ -2939,7 +2957,7 @@ describe('App', () => {
       theme: 'light',
     });
 
-    const wrapper = mount(App);
+    const wrapper = mountApp(App);
     await vi.dynamicImportSettled();
     await openRecentFileFromMenu(wrapper, recentFile.name);
 
@@ -2973,7 +2991,7 @@ describe('App', () => {
       external: true,
     });
 
-    const wrapper = mount(App);
+    const wrapper = mountApp(App);
     await vi.dynamicImportSettled();
 
     expect(wrapper.find('[data-testid="tab-readme.md"]').exists()).toBe(true);
@@ -2992,7 +3010,7 @@ describe('App', () => {
   });
 
   it('persists tab order when tabs are moved', async () => {
-    const wrapper = mount(App);
+    const wrapper = mountApp(App);
     await vi.dynamicImportSettled();
 
     await openRecentFileFromMenu(wrapper, recentFile.name);
@@ -3020,7 +3038,7 @@ describe('App', () => {
   });
 
   it('closes the app when the final clean tab closes', async () => {
-    const wrapper = mount(App);
+    const wrapper = mountApp(App);
     await vi.dynamicImportSettled();
 
     await wrapper.find('[data-testid="close-tab-readme.md"]').trigger('click');
@@ -3033,7 +3051,7 @@ describe('App', () => {
   });
 
   it('persists remaining tabs when a non-final tab closes', async () => {
-    const wrapper = mount(App);
+    const wrapper = mountApp(App);
     await vi.dynamicImportSettled();
 
     await openRecentFileFromMenu(wrapper, recentFile.name);
@@ -3051,7 +3069,7 @@ describe('App', () => {
   });
 
   it('writes the full tab list synchronously when opening another file', async () => {
-    const wrapper = mount(App);
+    const wrapper = mountApp(App);
     await vi.dynamicImportSettled();
 
     await openRecentFileFromMenu(wrapper, recentFile.name);
@@ -3070,7 +3088,7 @@ describe('App', () => {
       menuCallbacks.push(callback);
       return () => {};
     });
-    const wrapper = mount(App);
+    const wrapper = mountApp(App);
     await vi.dynamicImportSettled();
 
     await openRecentFileFromMenu(wrapper, recentFile.name);
@@ -3107,7 +3125,7 @@ describe('App', () => {
       menuCallbacks.push(callback);
       return () => {};
     });
-    const wrapper = mount(App);
+    const wrapper = mountApp(App);
     await vi.dynamicImportSettled();
 
     await openRecentFileFromMenu(wrapper, recentFile.name);
@@ -3127,7 +3145,7 @@ describe('App', () => {
   });
 
   it('saves all tabs synchronously before the window unloads', async () => {
-    const wrapper = mount(App);
+    const wrapper = mountApp(App);
     await vi.dynamicImportSettled();
 
     await openRecentFileFromMenu(wrapper, recentFile.name);
@@ -3150,7 +3168,7 @@ describe('App', () => {
       closeCallbacks.push(callback);
       return () => {};
     });
-    const wrapper = mount(App);
+    const wrapper = mountApp(App);
     await vi.dynamicImportSettled();
 
     await wrapper.find('[data-testid="editor"]').setValue('# Changed');
@@ -3172,7 +3190,7 @@ describe('App', () => {
       closeCallbacks.push(callback);
       return () => {};
     });
-    const wrapper = mount(App);
+    const wrapper = mountApp(App);
     await vi.dynamicImportSettled();
 
     await wrapper.find('[data-testid="editor"]').setValue('# Changed');
@@ -3192,7 +3210,7 @@ describe('App', () => {
       closeCallbacks.push(callback);
       return () => {};
     });
-    const wrapper = mount(App);
+    const wrapper = mountApp(App);
     await vi.dynamicImportSettled();
     await openRecentFileFromMenu(wrapper, recentFile.name);
     await wrapper.find('[data-testid="editor"]').setValue('# Changed');
@@ -3219,7 +3237,7 @@ describe('App', () => {
       closeCallbacks.push(callback);
       return () => {};
     });
-    const wrapper = mount(App);
+    const wrapper = mountApp(App);
     await vi.dynamicImportSettled();
     await openRecentFileFromMenu(wrapper, recentFile.name);
     await wrapper.find('[data-testid="editor"]').setValue('# Changed');
@@ -3245,7 +3263,7 @@ describe('App', () => {
       closeCallbacks.push(callback);
       return () => {};
     });
-    const wrapper = mount(App);
+    const wrapper = mountApp(App);
     await vi.dynamicImportSettled();
 
     await wrapper.find('[data-testid="editor"]').setValue('# Changed');
@@ -3265,7 +3283,7 @@ describe('App', () => {
 
   it('opens a dropped markdown file', async () => {
     const droppedPath = '/docs/dropped.md';
-    const wrapper = mount(App);
+    const wrapper = mountApp(App);
     await vi.dynamicImportSettled();
 
     await wrapper.find('main').trigger('drop', {
@@ -3279,7 +3297,7 @@ describe('App', () => {
   });
 
   it('expands and collapses the whole table of contents', async () => {
-    const wrapper = mount(App);
+    const wrapper = mountApp(App);
     await vi.dynamicImportSettled();
 
     expect(wrapper.find('[data-testid="expand-toc"]').attributes('aria-label')).toBe('展开全部标题');
@@ -3296,7 +3314,7 @@ describe('App', () => {
   });
 
   it('expands and collapses the table of contents sidebar', async () => {
-    const wrapper = mount(App);
+    const wrapper = mountApp(App);
     await vi.dynamicImportSettled();
 
     expect(wrapper.find('[data-testid="toggle-toc-panel"]').attributes('aria-label')).toBe('收起目录侧栏');
@@ -3316,7 +3334,7 @@ describe('App', () => {
   });
 
   it('switches to the workspace file tree and opens a selected document', async () => {
-    const wrapper = mount(App);
+    const wrapper = mountApp(App);
     await vi.dynamicImportSettled();
 
     await wrapper.get('[data-testid="sidebar-files-tab"]').trigger('click');
@@ -3353,7 +3371,7 @@ describe('App', () => {
       renamed = true;
       return { ...openFile, path: `/workspace/${newName}`, name: newName };
     });
-    const wrapper = mount(App);
+    const wrapper = mountApp(App);
     await vi.dynamicImportSettled();
     await wrapper.get('[data-testid="sidebar-files-tab"]').trigger('click');
     await wrapper.get('[data-testid="choose-workspace-folder"]').trigger('click');
@@ -3374,7 +3392,7 @@ describe('App', () => {
   });
 
   it('persists the selected workspace and file-tree view across app restarts', async () => {
-    const firstRun = mount(App);
+    const firstRun = mountApp(App);
     await vi.dynamicImportSettled();
     await firstRun.get('[data-testid="sidebar-files-tab"]').trigger('click');
     await firstRun.get('[data-testid="choose-workspace-folder"]').trigger('click');
@@ -3389,7 +3407,7 @@ describe('App', () => {
     );
     firstRun.unmount();
 
-    const restarted = mount(App);
+    const restarted = mountApp(App);
     await vi.waitFor(() => expect(window.markdownBridge?.listDirectory).toHaveBeenCalledWith('/workspace', '/workspace'));
     expect(restarted.get('[data-testid="sidebar-files-tab"]').attributes('aria-pressed')).toBe('true');
     expect(restarted.get('[data-testid="workspace-filter-folders"]').attributes('aria-pressed')).toBe('true');
@@ -3407,7 +3425,7 @@ describe('App', () => {
         : listEntries(root, directory),
     );
 
-    const wrapper = mount(App);
+    const wrapper = mountApp(App);
     await vi.dynamicImportSettled();
     await wrapper.get('[data-testid="sidebar-files-tab"]').trigger('click');
     await wrapper.get('[data-testid="choose-workspace-folder"]').trigger('click');
@@ -3433,7 +3451,7 @@ describe('App', () => {
   });
 
   it('searches nested files and filters or sorts the workspace tree', async () => {
-    const wrapper = mount(App);
+    const wrapper = mountApp(App);
     await vi.dynamicImportSettled();
     await wrapper.get('[data-testid="sidebar-files-tab"]').trigger('click');
     await wrapper.get('[data-testid="choose-workspace-folder"]').trigger('click');
@@ -3459,7 +3477,7 @@ describe('App', () => {
   });
 
   it('replaces all source matches in the editor', async () => {
-    const wrapper = mount(App);
+    const wrapper = mountApp(App);
     await vi.dynamicImportSettled();
 
     await wrapper.find('[data-testid="toggle-editor"]').trigger('click');
@@ -3476,7 +3494,7 @@ describe('App', () => {
   });
 
   it('shows and hides source search from keyboard shortcuts', async () => {
-    const wrapper = mount(App, { attachTo: document.body });
+    const wrapper = mountApp(App, { attachTo: document.body });
     await vi.dynamicImportSettled();
 
     expect(wrapper.find('[data-testid="editor-search"]').exists()).toBe(false);
@@ -3496,7 +3514,7 @@ describe('App', () => {
   });
 
   it('routes the source editor find shortcut to the custom search bar', async () => {
-    const wrapper = mount(App, { attachTo: document.body });
+    const wrapper = mountApp(App, { attachTo: document.body });
     await vi.dynamicImportSettled();
 
     await wrapper.find('[data-testid="toggle-editor"]').trigger('click');
@@ -3520,7 +3538,7 @@ describe('App', () => {
   });
 
   it('uses the selected source text when opening search from the editor shortcut', async () => {
-    const wrapper = mount(App, { attachTo: document.body });
+    const wrapper = mountApp(App, { attachTo: document.body });
     await vi.dynamicImportSettled();
 
     await wrapper.find('[data-testid="toggle-editor"]').trigger('click');
@@ -3549,7 +3567,7 @@ describe('App', () => {
   });
 
   it('finds next and previous matches from the source search input', async () => {
-    const wrapper = mount(App, { attachTo: document.body });
+    const wrapper = mountApp(App, { attachTo: document.body });
     await vi.dynamicImportSettled();
 
     await wrapper.find('[data-testid="toggle-editor"]').trigger('click');
@@ -3586,7 +3604,7 @@ describe('App', () => {
   });
 
   it('searches and highlights matches while only the preview is visible', async () => {
-    const wrapper = mount(App, { attachTo: document.body });
+    const wrapper = mountApp(App, { attachTo: document.body });
     await vi.dynamicImportSettled();
 
     expect(wrapper.classes()).toContain('reader-mode');
@@ -3622,7 +3640,7 @@ describe('App', () => {
   });
 
   it('hides preview and persists the layout preference', async () => {
-    const wrapper = mount(App);
+    const wrapper = mountApp(App);
     await vi.dynamicImportSettled();
 
     await wrapper.find('[data-testid="toggle-preview"]').trigger('click');
@@ -3634,7 +3652,7 @@ describe('App', () => {
   });
 
   it('keeps the split editor layout inside the viewport', async () => {
-    const wrapper = mount(App);
+    const wrapper = mountApp(App);
     await vi.dynamicImportSettled();
 
     await wrapper.find('[data-testid="toggle-editor"]').trigger('click');
@@ -3646,7 +3664,7 @@ describe('App', () => {
   });
 
   it('uses keyboard shortcuts for opening and saving files', async () => {
-    const wrapper = mount(App);
+    const wrapper = mountApp(App);
     await vi.dynamicImportSettled();
 
     await wrapper.find('[data-testid="editor"]').setValue('# Changed');
@@ -3659,7 +3677,7 @@ describe('App', () => {
   });
 
   it('keeps cursor history for cross-line moves and updates same-line columns', async () => {
-    const wrapper = mount(App);
+    const wrapper = mountApp(App);
     await vi.dynamicImportSettled();
     await wrapper.find('[data-testid="toggle-editor"]').trigger('click');
 
@@ -3686,7 +3704,7 @@ describe('App', () => {
 
   it('jumps cursor history across open files', async () => {
     vi.mocked(window.markdownBridge!.openMarkdownFile).mockResolvedValueOnce(secondFile);
-    const wrapper = mount(App);
+    const wrapper = mountApp(App);
     await vi.dynamicImportSettled();
     await wrapper.find('[data-testid="toggle-editor"]').trigger('click');
 
@@ -3719,7 +3737,7 @@ describe('App', () => {
   });
 
   it('zooms the preview from keyboard shortcuts and resets to 100%', async () => {
-    const wrapper = mount(App);
+    const wrapper = mountApp(App);
     await vi.dynamicImportSettled();
 
     expect(wrapper.find('[data-testid="preview-zoom-reset"]').exists()).toBe(false);
@@ -3749,7 +3767,7 @@ describe('App', () => {
   });
 
   it('creates an untitled markdown tab with the new-file shortcut', async () => {
-    const wrapper = mount(App);
+    const wrapper = mountApp(App);
     await vi.dynamicImportSettled();
 
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 't', metaKey: true }));
@@ -3771,7 +3789,7 @@ describe('App', () => {
   });
 
   it('creates an editor-only untitled tab from the new-file button', async () => {
-    const wrapper = mount(App);
+    const wrapper = mountApp(App);
     await vi.dynamicImportSettled();
 
     await wrapper.get('[data-testid="new-file"]').trigger('click');
@@ -3789,7 +3807,7 @@ describe('App', () => {
   });
 
   it('suggests a sanitized first-line filename when saving an untitled draft', async () => {
-    const wrapper = mount(App);
+    const wrapper = mountApp(App);
     await vi.dynamicImportSettled();
     const content = '# abcdefghijklmnopqrstuvwxyz1234567890!!!\n正文';
 
@@ -3806,7 +3824,7 @@ describe('App', () => {
   });
 
   it('marks dirty tabs when their content changes', async () => {
-    const wrapper = mount(App);
+    const wrapper = mountApp(App);
     await vi.dynamicImportSettled();
 
     await wrapper.find('[data-testid="editor"]').setValue('# Changed');
@@ -3818,7 +3836,7 @@ describe('App', () => {
   });
 
   it('does not auto-save file edits before the manual save shortcut', async () => {
-    const wrapper = mount(App);
+    const wrapper = mountApp(App);
     await vi.dynamicImportSettled();
 
     await wrapper.find('[data-testid="editor"]').setValue('# Changed');
@@ -3833,7 +3851,7 @@ describe('App', () => {
       configurable: true,
       value: { writeText },
     });
-    const wrapper = mount(App);
+    const wrapper = mountApp(App);
     await vi.dynamicImportSettled();
 
     await wrapper.find('[data-testid="tab-readme.md"]').trigger('contextmenu', {
@@ -3875,7 +3893,7 @@ describe('App', () => {
   });
 
   it('keeps the tab context menu inside the viewport for the rightmost tab', async () => {
-    const wrapper = mount(App);
+    const wrapper = mountApp(App);
     await vi.dynamicImportSettled();
     const originalWidth = window.innerWidth;
     const originalHeight = window.innerHeight;
@@ -3908,7 +3926,7 @@ describe('App', () => {
   });
 
   it('creates persistent tab groups from the context menu and collapses their tabs', async () => {
-    const wrapper = mount(App);
+    const wrapper = mountApp(App);
     await vi.dynamicImportSettled();
 
     await wrapper.find('[data-testid="tab-readme.md"]').trigger('contextmenu', { clientX: 80, clientY: 40 });
@@ -3967,7 +3985,7 @@ describe('App', () => {
     });
     vi.mocked(window.markdownBridge!.renameMarkdownFile).mockResolvedValueOnce(renamedFile);
     vi.mocked(window.markdownBridge!.readLastMarkdownFile).mockResolvedValueOnce({ ...openFile, encoding: 'gbk' });
-    const wrapper = mount(App);
+    const wrapper = mountApp(App);
     await vi.dynamicImportSettled();
     await wrapper.get('[data-testid="editor"]').setValue('# Unsaved edit');
 
@@ -4012,7 +4030,7 @@ describe('App', () => {
 
   it('keeps the rename dialog open with an error when the destination name is unavailable', async () => {
     vi.mocked(window.markdownBridge!.renameMarkdownFile).mockRejectedValueOnce(new Error('同名文件已存在'));
-    const wrapper = mount(App);
+    const wrapper = mountApp(App);
     await vi.dynamicImportSettled();
 
     await wrapper.get('[data-testid="tab-readme.md"]').trigger('contextmenu', { clientX: 80, clientY: 40 });
@@ -4027,7 +4045,7 @@ describe('App', () => {
   });
 
   it('does not offer file rename for an untitled tab', async () => {
-    const wrapper = mount(App);
+    const wrapper = mountApp(App);
     await vi.dynamicImportSettled();
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 't', metaKey: true }));
     await vi.dynamicImportSettled();
@@ -4044,7 +4062,7 @@ describe('App', () => {
       changedCallbacks.push(callback);
       return () => {};
     });
-    const wrapper = mount(App);
+    const wrapper = mountApp(App);
     await vi.dynamicImportSettled();
 
     changedCallbacks[0]?.({ ...openFile, content: '# External' });
@@ -4062,7 +4080,7 @@ describe('App', () => {
   });
 
   it('manually refreshes the current clean file from disk', async () => {
-    const wrapper = mount(App);
+    const wrapper = mountApp(App);
     await vi.dynamicImportSettled();
     vi.mocked(window.markdownBridge!.readMarkdownFile).mockResolvedValueOnce({
       ...openFile,
@@ -4078,7 +4096,7 @@ describe('App', () => {
   });
 
   it('uses the command refresh shortcut for clean files', async () => {
-    const wrapper = mount(App);
+    const wrapper = mountApp(App);
     await vi.dynamicImportSettled();
     vi.mocked(window.markdownBridge!.readMarkdownFile).mockResolvedValueOnce({
       ...openFile,
@@ -4093,7 +4111,7 @@ describe('App', () => {
   });
 
   it('supports Windows-style Ctrl shortcuts', async () => {
-    const wrapper = mount(App);
+    const wrapper = mountApp(App);
     await vi.dynamicImportSettled();
 
     await wrapper.find('[data-testid="editor"]').setValue('# Changed');
@@ -4106,7 +4124,7 @@ describe('App', () => {
   });
 
   it('shows shortcut hints on toolbar buttons', async () => {
-    const wrapper = mount(App);
+    const wrapper = mountApp(App);
     await vi.dynamicImportSettled();
 
     expect(wrapper.get('[data-testid="open-file"]').attributes('title')).toBe(`打开文档 (${expectedShortcut('O')})`);
@@ -4136,7 +4154,7 @@ describe('App', () => {
       name: 'data.json',
       content: '{"b":1,"a":{"c":2}}',
     });
-    const wrapper = mount(App);
+    const wrapper = mountApp(App);
     await vi.dynamicImportSettled();
 
     await wrapper.get('[data-testid="open-file"]').trigger('click');
@@ -4167,7 +4185,7 @@ describe('App', () => {
       content,
       encoding,
     }));
-    const wrapper = mount(App);
+    const wrapper = mountApp(App);
     await vi.dynamicImportSettled();
 
     await wrapper.get('[data-testid="encoding-select"]').setValue('gbk');
@@ -4188,7 +4206,7 @@ describe('App', () => {
       name: filePath.split('/').pop() ?? 'file.md',
       encoding,
     }));
-    const wrapper = mount(App);
+    const wrapper = mountApp(App);
     await vi.dynamicImportSettled();
 
     await wrapper.get('[data-testid="encoding-select"]').setValue('gbk');
@@ -4214,7 +4232,7 @@ describe('App', () => {
     vi.mocked(window.markdownBridge!.readMarkdownFile).mockClear();
     wrapper.unmount();
 
-    const restored = mount(App);
+    const restored = mountApp(App);
     await vi.dynamicImportSettled();
     await openRecentFileFromMenu(restored, recentFile.name);
 
@@ -4227,7 +4245,7 @@ describe('App', () => {
       name: 'data.json',
       content: '{"ok":true}',
     });
-    const wrapper = mount(App);
+    const wrapper = mountApp(App);
     await vi.dynamicImportSettled();
 
     expect(wrapper.classes()).toContain('reader-mode');
@@ -4277,7 +4295,7 @@ describe('App', () => {
       name: 'page.html',
       content: '<h1>Hello</h1>',
     });
-    const wrapper = mount(App);
+    const wrapper = mountApp(App);
     await vi.dynamicImportSettled();
 
     await wrapper.get('[data-testid="open-file"]').trigger('click');
@@ -4314,7 +4332,7 @@ describe('App', () => {
       name: 'page.html',
       content: '<h1>Hello</h1>',
     });
-    const wrapper = mount(App);
+    const wrapper = mountApp(App);
     await vi.dynamicImportSettled();
 
     await wrapper.get('[data-testid="open-file"]').trigger('click');
@@ -4333,14 +4351,14 @@ describe('App', () => {
   });
 
   it('does not show the browser action for non-HTML documents', async () => {
-    const wrapper = mount(App);
+    const wrapper = mountApp(App);
     await vi.dynamicImportSettled();
 
     expect(wrapper.find('[data-testid="open-html-in-browser"]').exists()).toBe(false);
   });
 
   it('uses keyboard shortcut for toggling preview', async () => {
-    const wrapper = mount(App);
+    const wrapper = mountApp(App);
     await vi.dynamicImportSettled();
 
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'p', metaKey: true }));
@@ -4353,7 +4371,7 @@ describe('App', () => {
   });
 
   it('adds, searches, filters, and deletes bookmarks from the manager', async () => {
-    const wrapper = mount(App);
+    const wrapper = mountApp(App);
     await vi.dynamicImportSettled();
     const editor = wrapper.find<HTMLTextAreaElement>('[data-testid="editor"]').element;
     const betaOffset = offsetForLineColumn(openFile.content, 9, 4);
@@ -4389,7 +4407,7 @@ describe('App', () => {
   });
 
   it('toggles current-line bookmarks with the shortcut and toolbar button', async () => {
-    const wrapper = mount(App);
+    const wrapper = mountApp(App);
     await vi.dynamicImportSettled();
     const editor = wrapper.find<HTMLTextAreaElement>('[data-testid="editor"]').element;
     const betaStart = offsetForLineColumn(openFile.content, 9, 4);
@@ -4443,7 +4461,7 @@ describe('App', () => {
       viewMode: 'preview',
       theme: 'light',
     });
-    const wrapper = mount(App);
+    const wrapper = mountApp(App);
     await vi.dynamicImportSettled();
 
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'b', metaKey: true }));
@@ -4459,7 +4477,7 @@ describe('App', () => {
   });
 
   it('matches view shortcuts via event.code and ignores modified chords', async () => {
-    const wrapper = mount(App);
+    const wrapper = mountApp(App);
     await vi.dynamicImportSettled();
 
     window.dispatchEvent(new KeyboardEvent('keydown', {
@@ -4511,7 +4529,7 @@ describe('App', () => {
       theme: 'light',
     } as never);
 
-    const wrapper = mount(App);
+    const wrapper = mountApp(App);
     await vi.dynamicImportSettled();
 
     expect(wrapper.classes()).toContain('preview-hidden');
@@ -4557,7 +4575,7 @@ describe('App', () => {
       theme: 'light',
     });
 
-    const wrapper = mount(App);
+    const wrapper = mountApp(App);
     await vi.dynamicImportSettled();
     expect(wrapper.classes()).not.toContain('reader-mode');
     expect(wrapper.classes()).not.toContain('preview-hidden');
@@ -4576,7 +4594,7 @@ describe('App', () => {
       menuCallbacks.push(callback);
       return () => {};
     });
-    const wrapper = mount(App);
+    const wrapper = mountApp(App);
     await vi.dynamicImportSettled();
 
     menuCallbacks[0]?.('insert-table');
@@ -4602,7 +4620,7 @@ describe('App', () => {
       menuCallbacks.push(callback);
       return () => {};
     });
-    const wrapper = mount(App);
+    const wrapper = mountApp(App);
     await vi.dynamicImportSettled();
 
     const searchPanel = () => wrapper.find('[data-testid="file-search-panel"]');
@@ -4622,7 +4640,7 @@ describe('App', () => {
   });
 
   it('searches across opened tabs and shows results', async () => {
-    const wrapper = mount(App);
+    const wrapper = mountApp(App);
     await vi.dynamicImportSettled();
 
     const menuCallbacks: Array<(command: AppMenuCommand) => void> = [];
@@ -4637,7 +4655,7 @@ describe('App', () => {
       menuCallbacks.push(callback);
       return () => {};
     });
-    const wrapper2 = mount(App);
+    const wrapper2 = mountApp(App);
     await vi.dynamicImportSettled();
 
     menuCallbacks[0]?.('show-file-search');
@@ -4660,7 +4678,7 @@ describe('App', () => {
       menuCallbacks.push(callback);
       return () => {};
     });
-    const wrapper = mount(App);
+    const wrapper = mountApp(App);
     await vi.dynamicImportSettled();
 
     const searchPanel = () => wrapper.find('[data-testid="file-search-panel"]');
@@ -4681,7 +4699,7 @@ describe('App', () => {
       menuCallbacks.push(callback);
       return () => {};
     });
-    const wrapper = mount(App);
+    const wrapper = mountApp(App);
     await vi.dynamicImportSettled();
 
     menuCallbacks[0]?.('show-file-search');
@@ -4701,7 +4719,7 @@ describe('App', () => {
       menuCallbacks.push(callback);
       return () => {};
     });
-    const wrapper = mount(App);
+    const wrapper = mountApp(App);
     await vi.dynamicImportSettled();
 
     menuCallbacks[0]?.('show-file-search');
@@ -4719,7 +4737,7 @@ describe('App', () => {
   });
 
   it('opens file search with Cmd+Shift+F and keeps editor search closed', async () => {
-    const wrapper = mount(App);
+    const wrapper = mountApp(App);
     await vi.dynamicImportSettled();
 
     const modifier = navigator.platform.toLowerCase().includes('mac') ? { metaKey: true } : { ctrlKey: true };
@@ -4736,7 +4754,7 @@ describe('App', () => {
       menuCallbacks.push(callback);
       return () => {};
     });
-    const wrapper = mount(App);
+    const wrapper = mountApp(App);
     await vi.dynamicImportSettled();
 
     await wrapper.find('[data-testid="toggle-editor"]').trigger('click');
@@ -4762,7 +4780,7 @@ describe('App', () => {
       menuCallbacks.push(callback);
       return () => {};
     });
-    const wrapper = mount(App);
+    const wrapper = mountApp(App);
     await vi.dynamicImportSettled();
 
     await wrapper.find('[data-testid="toggle-editor"]').trigger('click');
@@ -4796,7 +4814,7 @@ describe('App', () => {
       menuCallbacks.push(callback);
       return () => {};
     });
-    const wrapper = mount(App);
+    const wrapper = mountApp(App);
     await vi.dynamicImportSettled();
 
     menuCallbacks[0]?.('show-file-search');
@@ -4811,7 +4829,7 @@ describe('App', () => {
   });
 
   it('keeps a delayed preview scroll event from pulling back an actively scrolling editor', async () => {
-    const wrapper = mount(App);
+    const wrapper = mountApp(App);
     await vi.dynamicImportSettled();
     await wrapper.find('[data-testid="toggle-editor"]').trigger('click');
     await new Promise<void>((resolve) => {
@@ -4843,7 +4861,7 @@ describe('App', () => {
   });
 
   it('keeps editor scroll ownership while its scrollbar is held longer than the idle delay', async () => {
-    const wrapper = mount(App);
+    const wrapper = mountApp(App);
     await vi.dynamicImportSettled();
     await wrapper.find('[data-testid="toggle-editor"]').trigger('click');
     await new Promise<void>((resolve) => {
@@ -4869,7 +4887,7 @@ describe('App', () => {
   });
 
   it('keeps editor scroll ownership while momentum scroll continues after wheel input', async () => {
-    const wrapper = mount(App);
+    const wrapper = mountApp(App);
     await vi.dynamicImportSettled();
     await wrapper.find('[data-testid="toggle-editor"]').trigger('click');
     await new Promise<void>((resolve) => {
@@ -4898,7 +4916,7 @@ describe('App', () => {
   });
 
   it('shows tab overflow controls only after tabs exceed the track width', async () => {
-    const wrapper = mount(App);
+    const wrapper = mountApp(App);
     await vi.dynamicImportSettled();
 
     expect(wrapper.find('[data-testid="tab-scroll-left"]').exists()).toBe(false);
@@ -4931,7 +4949,7 @@ describe('App', () => {
   });
 
   it('scrolls the tab track with the mouse wheel when tabs overflow', async () => {
-    const wrapper = mount(App);
+    const wrapper = mountApp(App);
     await vi.dynamicImportSettled();
     const track = wrapper.get<HTMLElement>('[data-testid="tabbar-track"]').element;
     Object.defineProperty(track, 'clientWidth', { configurable: true, value: 400 });
@@ -4947,7 +4965,7 @@ describe('App', () => {
   });
 
   it('lists all open tabs in the overflow menu and switches tabs from it', async () => {
-    const wrapper = mount(App);
+    const wrapper = mountApp(App);
     await vi.dynamicImportSettled();
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 't', metaKey: true }));
     await vi.dynamicImportSettled();
@@ -4975,7 +4993,7 @@ describe('App', () => {
   });
 
   it('scrolls the active tab into view when switching tabs while overflowing', async () => {
-    const wrapper = mount(App);
+    const wrapper = mountApp(App);
     await vi.dynamicImportSettled();
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 't', metaKey: true }));
     await vi.dynamicImportSettled();

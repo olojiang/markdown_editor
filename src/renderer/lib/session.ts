@@ -5,36 +5,80 @@ import {
 } from '@/renderer/lib/editorConfig';
 import { normalizeTabGroups, type TabGroup } from '@/renderer/lib/tab-groups';
 import {
+  maxBookmarks,
+  maxFileEncodings,
+  maxFileScrollPositions,
+  maxRecentFiles,
+  normalizeBookmarkViewMode,
+  normalizeScrollTop,
+  normalizeTheme,
+  tabIdForPath,
+  type BookmarkViewMode,
+  type EditorCursorPosition,
+  type FileEncodingPreference,
+  type FileScrollPosition,
+  type MarkdownBookmark,
+  type ThemeMode,
+} from '../../../electron/session-schema';
+
+export type {
+  BookmarkViewMode,
+  EditorCursorPosition,
+  FileEncodingPreference,
+  FileScrollPosition,
+  MarkdownBookmark,
+  ThemeMode,
+};
+export {
+  maxBookmarks,
+  maxFileEncodings,
+  maxFileScrollPositions,
+  maxRecentFiles,
+  tabIdForPath,
+};
+
+import {
+  addFileScrollPosition,
+  addRecentFile,
+  findFileEncoding,
+  findFileScrollPosition,
+  normalizeFileEncodings,
+  normalizeFileScrollPositions,
+  normalizeRecentFilePath,
+  normalizeRecentFiles,
+  rememberFileEncoding,
+  removeRecentFile,
+  renameSessionFileReferences,
+} from '@/renderer/lib/session-files';
+import {
+  bookmarkFileKey,
+  bookmarkTargetKey,
+  normalizeBookmarks,
+} from '@/renderer/lib/session-bookmarks';
+
+export {
+  addFileScrollPosition,
+  addRecentFile,
+  bookmarkFileKey,
+  bookmarkTargetKey,
+  findFileEncoding,
+  findFileScrollPosition,
+  normalizeBookmarks,
+  normalizeFileEncodings,
+  normalizeFileScrollPositions,
+  normalizeRecentFilePath,
+  normalizeRecentFiles,
+  rememberFileEncoding,
+  removeRecentFile,
+  renameSessionFileReferences,
+};
+import {
   DEFAULT_VIEW_STATE,
   normalizeViewState,
   type LegacyViewFlags,
   type ViewMode,
   type ViewState,
 } from '@/renderer/lib/view-mode';
-
-export type ThemeMode = 'light' | 'dark' | 'eye';
-export type BookmarkViewMode = 'all' | 'current';
-export const maxRecentFiles = 200;
-export const maxFileScrollPositions = 20;
-export const maxFileEncodings = 100;
-export const maxBookmarks = 500;
-
-export interface MarkdownBookmark {
-  id: string;
-  tabId: string;
-  filePath: string | null;
-  fileName: string;
-  lineNumber: number;
-  column: number;
-  excerpt: string;
-  createdAt: number;
-  updatedAt: number;
-}
-
-export interface EditorCursorPosition {
-  lineNumber: number;
-  column: number;
-}
 
 export interface MarkdownSessionTab {
   id: string;
@@ -53,19 +97,6 @@ export interface MarkdownSessionTab {
   content?: string;
   lastSavedContent?: string;
   encoding?: string;
-}
-
-export interface FileScrollPosition {
-  filePath: string;
-  scrollTop: number;
-  updatedAt: number;
-}
-
-export interface FileEncodingPreference {
-  filePath: string;
-  encoding: string;
-  customized: boolean;
-  updatedAt: number;
 }
 
 export interface MarkdownSession {
@@ -105,213 +136,6 @@ export function createDefaultSession(): MarkdownSession {
     theme: 'light',
   };
 }
-
-function normalizeTheme(theme: unknown): ThemeMode {
-  return theme === 'dark' || theme === 'eye' ? theme : 'light';
-}
-
-function normalizeBookmarkViewMode(viewMode: unknown): BookmarkViewMode {
-  return viewMode === 'current' ? 'current' : 'all';
-}
-
-export function normalizeRecentFiles(recentFiles: unknown): string[] {
-  if (!Array.isArray(recentFiles)) {
-    return [];
-  }
-
-  const seen = new Set<string>();
-  return recentFiles.flatMap((filePath): string[] => {
-    if (typeof filePath !== 'string') {
-      return [];
-    }
-    const normalized = normalizeRecentFilePath(filePath);
-    const key = recentFileKey(normalized);
-    if (!normalized || seen.has(key)) {
-      return [];
-    }
-    seen.add(key);
-    return [normalized];
-  }).slice(0, maxRecentFiles);
-}
-
-export function addRecentFile(recentFiles: unknown, filePath: string): string[] {
-  return normalizeRecentFiles([filePath, ...normalizeRecentFiles(recentFiles)]);
-}
-
-export function removeRecentFile(recentFiles: unknown, filePath: string): string[] {
-  const removedKey = recentFileKey(filePath);
-  return normalizeRecentFiles(recentFiles).filter((recent) => recentFileKey(recent) !== removedKey);
-}
-
-export function renameSessionFileReferences(
-  session: Pick<MarkdownSession, 'bookmarks' | 'recentFiles' | 'fileEncodings' | 'fileScrollPositions'>,
-  oldPath: string,
-  newPath: string,
-  newName: string,
-): Pick<MarkdownSession, 'bookmarks' | 'recentFiles' | 'fileEncodings' | 'fileScrollPositions'> {
-  const replacePath = (filePath: string): string => filePath === oldPath ? newPath : filePath;
-  const nextTabId = tabIdForPath(newPath);
-
-  return {
-    recentFiles: normalizeRecentFiles(session.recentFiles.map(replacePath)),
-    bookmarks: session.bookmarks.map((bookmark) => bookmark.filePath === oldPath
-      ? {
-        ...bookmark,
-        tabId: bookmark.tabId === tabIdForPath(oldPath) ? nextTabId : bookmark.tabId,
-        filePath: newPath,
-        fileName: newName,
-      }
-      : bookmark),
-    fileEncodings: normalizeFileEncodings(session.fileEncodings.map((preference) => ({
-      ...preference,
-      filePath: replacePath(preference.filePath),
-    }))),
-    fileScrollPositions: normalizeFileScrollPositions(session.fileScrollPositions.map((position) => ({
-      ...position,
-      filePath: replacePath(position.filePath),
-    }))),
-  };
-}
-
-export function normalizeFileScrollPositions(positions: unknown): FileScrollPosition[] {
-  if (!Array.isArray(positions)) {
-    return [];
-  }
-
-  const seen = new Set<string>();
-  return positions.flatMap((position): FileScrollPosition[] => {
-    if (!position || typeof position !== 'object') {
-      return [];
-    }
-    const candidate = position as Partial<FileScrollPosition>;
-    if (typeof candidate.filePath !== 'string') {
-      return [];
-    }
-    const filePath = normalizeRecentFilePath(candidate.filePath);
-    const key = recentFileKey(filePath);
-    if (!filePath || seen.has(key)) {
-      return [];
-    }
-    seen.add(key);
-    return [{
-      filePath,
-      scrollTop: typeof candidate.scrollTop === 'number' ? Math.max(0, candidate.scrollTop) : 0,
-      updatedAt: typeof candidate.updatedAt === 'number' ? candidate.updatedAt : Date.now(),
-    }];
-  }).slice(0, maxFileScrollPositions);
-}
-
-export function addFileScrollPosition(
-  positions: unknown,
-  filePath: string,
-  scrollTop: number,
-  updatedAt = Date.now(),
-): FileScrollPosition[] {
-  const normalizedFilePath = normalizeRecentFilePath(filePath);
-  if (!normalizedFilePath) {
-    return normalizeFileScrollPositions(positions);
-  }
-
-  return normalizeFileScrollPositions([
-    {
-      filePath: normalizedFilePath,
-      scrollTop: Math.max(0, scrollTop),
-      updatedAt,
-    },
-    ...normalizeFileScrollPositions(positions),
-  ]);
-}
-
-export function findFileScrollPosition(positions: unknown, filePath: string): FileScrollPosition | null {
-  const key = recentFileKey(filePath);
-  return normalizeFileScrollPositions(positions).find((position) => recentFileKey(position.filePath) === key) ?? null;
-}
-
-export function normalizeFileEncodings(encodings: unknown): FileEncodingPreference[] {
-  if (!Array.isArray(encodings)) {
-    return [];
-  }
-
-  const seen = new Set<string>();
-  return encodings.flatMap((encoding): FileEncodingPreference[] => {
-    if (!encoding || typeof encoding !== 'object') {
-      return [];
-    }
-    const candidate = encoding as Partial<FileEncodingPreference>;
-    if (typeof candidate.filePath !== 'string' || typeof candidate.encoding !== 'string') {
-      return [];
-    }
-    const filePath = normalizeRecentFilePath(candidate.filePath);
-    const normalizedEncoding = candidate.encoding.trim().toLowerCase().replace(/_/g, '-');
-    const key = recentFileKey(filePath);
-    if (!filePath || !normalizedEncoding || seen.has(key)) {
-      return [];
-    }
-    seen.add(key);
-    return [{
-      filePath,
-      encoding: normalizedEncoding,
-      customized: candidate.customized === true,
-      updatedAt: typeof candidate.updatedAt === 'number' ? candidate.updatedAt : Date.now(),
-    }];
-  }).slice(0, maxFileEncodings);
-}
-
-export function rememberFileEncoding(
-  encodings: unknown,
-  filePath: string,
-  encoding: string,
-  customized: boolean,
-  updatedAt = Date.now(),
-): FileEncodingPreference[] {
-  const normalizedFilePath = normalizeRecentFilePath(filePath);
-  const normalizedEncoding = encoding.trim().toLowerCase().replace(/_/g, '-');
-  if (!normalizedFilePath || !normalizedEncoding) {
-    return normalizeFileEncodings(encodings);
-  }
-
-  return normalizeFileEncodings([
-    {
-      filePath: normalizedFilePath,
-      encoding: normalizedEncoding,
-      customized,
-      updatedAt,
-    },
-    ...normalizeFileEncodings(encodings),
-  ]);
-}
-
-export function findFileEncoding(encodings: unknown, filePath: string): FileEncodingPreference | null {
-  const key = recentFileKey(filePath);
-  return normalizeFileEncodings(encodings).find((encoding) => recentFileKey(encoding.filePath) === key) ?? null;
-}
-
-export function normalizeRecentFilePath(filePath: string): string {
-  let normalized = filePath.trim();
-  if (normalized.startsWith('file://')) {
-    try {
-      const url = new URL(normalized);
-      normalized = decodeURIComponent(url.pathname);
-      if (/^\/[A-Za-z]:\//.test(normalized)) {
-        normalized = normalized.slice(1);
-      }
-    } catch {
-      // Keep the original value when it is not a valid file URL.
-    }
-  }
-
-  normalized = normalized.replace(/\\/g, '/');
-  return normalized.length > 1 ? normalized.replace(/\/+$/g, '') : normalized;
-}
-
-function recentFileKey(filePath: string): string {
-  return normalizeRecentFilePath(filePath).toLocaleLowerCase();
-}
-
-function normalizeScrollTop(value: unknown, fallback = 0): number {
-  return typeof value === 'number' && Number.isFinite(value) ? Math.max(0, value) : fallback;
-}
-
 function normalizeCursorPosition(value: unknown): EditorCursorPosition {
   if (!value || typeof value !== 'object') {
     return { lineNumber: 1, column: 1 };
@@ -333,65 +157,6 @@ function normalizeHeadingIds(value: unknown): string[] {
   }
   return Array.from(new Set(value.filter((id): id is string => typeof id === 'string' && id.length > 0)));
 }
-
-export function bookmarkFileKey(bookmark: Pick<MarkdownBookmark, 'filePath' | 'tabId'>): string {
-  const target = bookmark.filePath ? normalizeRecentFilePath(bookmark.filePath) : bookmark.tabId;
-  return target.toLocaleLowerCase();
-}
-
-export function bookmarkTargetKey(bookmark: Pick<MarkdownBookmark, 'column' | 'filePath' | 'lineNumber' | 'tabId'>): string {
-  return `${bookmarkFileKey(bookmark)}:${bookmark.lineNumber}:${bookmark.column}`;
-}
-
-export function normalizeBookmarks(bookmarks: unknown): MarkdownBookmark[] {
-  if (!Array.isArray(bookmarks)) {
-    return [];
-  }
-
-  const seen = new Set<string>();
-  return bookmarks.flatMap((bookmark): MarkdownBookmark[] => {
-    if (!bookmark || typeof bookmark !== 'object') {
-      return [];
-    }
-    const candidate = bookmark as Partial<MarkdownBookmark>;
-    if (candidate.filePath !== null && typeof candidate.filePath !== 'string') {
-      return [];
-    }
-    if (typeof candidate.tabId !== 'string' || candidate.tabId.trim() === '') {
-      return [];
-    }
-    const lineNumber = Number.isFinite(candidate.lineNumber) ? Math.max(1, Math.floor(candidate.lineNumber ?? 1)) : 1;
-    const column = Number.isFinite(candidate.column) ? Math.max(1, Math.floor(candidate.column ?? 1)) : 1;
-    const filePath = typeof candidate.filePath === 'string' ? normalizeRecentFilePath(candidate.filePath) : null;
-    const fileName = typeof candidate.fileName === 'string' && candidate.fileName.trim()
-      ? candidate.fileName.trim()
-      : filePath?.split(/[\\/]/).pop() ?? '未命名.md';
-    const normalized: MarkdownBookmark = {
-      id: typeof candidate.id === 'string' && candidate.id.trim()
-        ? candidate.id
-        : `bookmark:${candidate.tabId}:${lineNumber}:${column}`,
-      tabId: candidate.tabId,
-      filePath,
-      fileName,
-      lineNumber,
-      column,
-      excerpt: typeof candidate.excerpt === 'string' ? candidate.excerpt : '',
-      createdAt: typeof candidate.createdAt === 'number' ? candidate.createdAt : Date.now(),
-      updatedAt: typeof candidate.updatedAt === 'number' ? candidate.updatedAt : Date.now(),
-    };
-    const key = bookmarkTargetKey(normalized);
-    if (seen.has(key)) {
-      return [];
-    }
-    seen.add(key);
-    return [normalized];
-  }).slice(0, maxBookmarks);
-}
-
-export function tabIdForPath(filePath: string): string {
-  return `file:${filePath}`;
-}
-
 export function normalizeSessionTabs(
   tabs: unknown,
   defaults: Partial<ViewState> & LegacyViewFlags = {},

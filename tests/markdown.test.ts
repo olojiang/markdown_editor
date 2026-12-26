@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildHeadingTree, filterHeadingTree, normalizeMermaidSource, renderMarkdown } from '@/renderer/lib/markdown';
+import { buildHeadingTree, filterHeadingTree, normalizeMermaidSource, renderMarkdown, renderMarkdownDocument } from '@/renderer/lib/markdown';
 
 describe('buildHeadingTree', () => {
   it('returns collapsible heading nodes with stable slugs', () => {
@@ -212,5 +212,43 @@ describe('filterHeadingTree', () => {
         ],
       },
     ]);
+  });
+});
+
+describe('renderMarkdownDocument', () => {
+  it('renders HTML and heading tree with matching ids in one call', () => {
+    const source = '# API\n\n## Install\n\n## API\n\n```mermaid\ngraph TD\nA-->B\n```';
+    const result = renderMarkdownDocument(source);
+
+    expect(result.headings).toEqual(buildHeadingTree(source));
+    expect(result.headings[0].children.map((node) => node.id)).toEqual(['install', 'api-1']);
+    expect(result.html).toContain('id="api-1"');
+    expect(result.html).toContain('id="install"');
+    expect(result.mermaidCount).toBe(1);
+  });
+
+  it('reports zero mermaid diagrams for documents without mermaid fences', () => {
+    const result = renderMarkdownDocument('# Plain\n\ntext\n\n```js\nconst a = 1\n```');
+
+    expect(result.mermaidCount).toBe(0);
+  });
+
+  it('uses plain heading text (including inline formatting) as titles', () => {
+    const result = renderMarkdownDocument('# **Bold** `code`');
+
+    expect(result.headings[0].title).toBe('Bold code');
+    expect(result.html).toContain('id="bold-code"');
+  });
+
+  it('keeps per-render slug state isolated across alternating render calls', () => {
+    const first = renderMarkdownDocument('# API\n\n## API');
+    const markdown = renderMarkdown('# API\n\n## API');
+    const second = renderMarkdownDocument('# API\n\n## API');
+
+    expect(first.headings[0].children[0].id).toBe('api-1');
+    expect(second.headings[0].children[0].id).toBe('api-1');
+    expect(markdown).toContain('id="api"');
+    expect(markdown).toContain('id="api-1"');
+    expect(markdown.match(/id="api-2"/)).toBeNull();
   });
 });
