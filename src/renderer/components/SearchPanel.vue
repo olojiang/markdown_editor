@@ -197,44 +197,51 @@ defineExpose({ focusInput });
         </div>
         <button
           data-testid="file-search-regex"
-          class="mode-button"
+          class="icon-button"
           type="button"
           :class="{ active: isRegex }"
+          aria-label="正则表达式"
           title="正则表达式"
           @click="isRegex = !isRegex"
         >
-          .*
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M17 5v8 M10.5 6.5l8 5 M10.5 11.5l8-5 M5 15h6v6H5z" /></svg>
         </button>
         <button
           data-testid="file-search-run"
-          class="primary-button"
+          class="icon-button primary-button"
           type="button"
           :disabled="isSearching || !query.trim()"
+          aria-label="搜索"
+          title="搜索"
           @click="executeSearch"
         >
-          搜索
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M21 21l-4.35-4.35 M10.5 18a7.5 7.5 0 1 1 0-15 7.5 7.5 0 0 1 0 15z" /></svg>
         </button>
       </div>
       <div class="file-search-options">
         <div class="file-search-scope" role="group" aria-label="搜索范围">
           <button
             data-testid="file-search-scope-opened"
-            class="mode-button"
+            class="icon-button"
             type="button"
             :class="{ active: scope === 'opened' }"
+            aria-label="搜索已打开文件"
+            title="已打开文件"
             @click="scope = 'opened'"
           >
-            已打开文件
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z M14 2v6h6 M8 13h8 M8 17h8" /></svg>
           </button>
           <button
             data-testid="file-search-scope-folder"
-            class="mode-button"
+            class="icon-button"
             type="button"
             :class="{ active: scope === 'folder' }"
             :disabled="!currentFileDir"
+            aria-label="搜索当前文件夹"
+            title="当前文件夹"
             @click="scope = 'folder'"
           >
-            当前文件夹
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 7h5l2 2h11v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z M3 7V5a2 2 0 0 1 2-2h4l2 2h4" /></svg>
           </button>
         </div>
         <input

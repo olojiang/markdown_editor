@@ -4,6 +4,8 @@
 
 ### Changed
 
+- **Borderless icon buttons**: icon buttons across the top bar, format toolbar, sidebar, tabs, preview controls, dialogs, and modals are now borderless with transparent resting states and hover, press, active, focus-visible, and disabled feedback. Segmented controls use soft pill containers, selects use lighter borders, and motion is disabled under `prefers-reduced-motion`.
+- **Icon-first toolbar actions**: rich-text paste mode, image upload mode, bookmark scope, and file-search regex, run, and scope controls now use icon buttons with native tooltips instead of plain-text buttons.
 - **Mermaid indicator overflow**: Mermaid diagram page indicators no longer cap at 280px when the preview toolbar has room, hide the native horizontal scrollbar, and keep the active indicator scrolled into view.
 - **Canonical view state**: replaced per-tab `editorVisible` / `previewHidden` flags with a single `viewMode` (`editor` / `split` / `preview`) plus `previewFullscreen`. Legacy session files and flags are migrated automatically in the renderer, and Electron main preserves view fields during session normalization.
 - **Deterministic fullscreen exits**: exiting fullscreen preview with `Cmd/Ctrl+E` goes to split and with `Cmd/Ctrl+P` goes to editor-only; `F11` restores the previous base layout. Entering fullscreen from editor-only no longer applies `preview-hidden`.

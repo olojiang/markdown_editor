@@ -304,6 +304,7 @@ const icons = {
   info: 'M12 17v-5 M12 8h.01 M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0z',
   keyboard: 'M4 6h16a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z M6 10h.01 M10 10h.01 M14 10h.01 M18 10h.01 M7 14h10',
   link: 'M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71 M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71',
+  markdown: 'M3 5h18v14H3z M6 15V9l3 3 3-3v6 M15 9v6 M13 13l2 2 2-2',
   moon: 'M21 12.8A9 9 0 1 1 11.2 3 7 7 0 0 0 21 12.8z',
   minus: 'M5 12h14',
   open: 'M3 7h5l2 2h11v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z M3 7V5a2 2 0 0 1 2-2h4l2 2h4',
@@ -7070,25 +7071,25 @@ onBeforeUnmount(() => {
             <div class="image-upload-mode" role="group" aria-label="富文本粘贴转换">
               <button
                 data-testid="rich-paste-off"
-                class="mode-button"
+                class="icon-button"
                 type="button"
                 :class="{ active: !session.editorPreferences.richTextPasteEnabled }"
-                aria-label="关闭富文本转 Markdown"
+                aria-label="纯文本粘贴"
                 title="关闭富文本转 Markdown，按原样粘贴纯文本"
                 @click="setRichTextPasteEnabled(false)"
               >
-                纯文本
+                <svg aria-hidden="true" viewBox="0 0 24 24"><path :d="icons.fileText" /></svg>
               </button>
               <button
                 data-testid="rich-paste-on"
-                class="mode-button"
+                class="icon-button"
                 type="button"
                 :class="{ active: session.editorPreferences.richTextPasteEnabled }"
-                aria-label="开启富文本转 Markdown"
+                aria-label="富文本转 Markdown"
                 title="开启富文本转 Markdown；代码块复制内容会尽量保持纯文本"
                 @click="setRichTextPasteEnabled(true)"
               >
-                转 Markdown
+                <svg aria-hidden="true" viewBox="0 0 24 24"><path :d="icons.markdown" /></svg>
               </button>
             </div>
             <button data-testid="import-image" class="icon-button" type="button" :disabled="!currentFilePath()" aria-label="导入图片" title="选择图片并复制到资源目录" @click="importImageAsset">
@@ -7097,25 +7098,25 @@ onBeforeUnmount(() => {
             <div class="image-upload-mode" role="group" aria-label="图片上传方式">
               <button
                 data-testid="image-upload-local"
-                class="mode-button"
+                class="icon-button"
                 type="button"
                 :class="{ active: imageUploadMode === 'local' }"
                 aria-label="使用本地图片"
                 title="粘贴图片保存到 assets/images"
                 @click="setImageUploadMode('local')"
               >
-                本地
+                <svg aria-hidden="true" viewBox="0 0 24 24"><path :d="icons.image" /></svg>
               </button>
               <button
                 data-testid="image-upload-cloud"
-                class="mode-button"
+                class="icon-button"
                 type="button"
                 :class="{ active: imageUploadMode === 'cloud' }"
                 aria-label="使用云端图片"
                 title="云端上传入口，下一步实现服务配置"
                 @click="showCloudUploadPlaceholder"
               >
-                云端
+                <svg aria-hidden="true" viewBox="0 0 24 24"><path :d="icons.cloudUpload" /></svg>
               </button>
             </div>
             <button data-testid="cloud-image-upload" class="icon-button" type="button" aria-label="云端上传图片" title="云端上传入口，下一步实现服务配置" @click="showCloudUploadPlaceholder">
@@ -7407,21 +7408,25 @@ onBeforeUnmount(() => {
           <div class="bookmark-view-switch" role="group" aria-label="书签范围">
             <button
               data-testid="bookmark-view-all"
-              class="mode-button"
+              class="icon-button"
               type="button"
               :class="{ active: session.bookmarkViewMode === 'all' }"
+              aria-label="所有文件的全部书签"
+              title="所有文件"
               @click="setBookmarkViewMode('all')"
             >
-              所有文件
+              <svg aria-hidden="true" viewBox="0 0 24 24"><path :d="icons.listUnordered" /></svg>
             </button>
             <button
               data-testid="bookmark-view-current"
-              class="mode-button"
+              class="icon-button"
               type="button"
               :class="{ active: session.bookmarkViewMode === 'current' }"
+              aria-label="当前文件的书签"
+              title="当前文件"
               @click="setBookmarkViewMode('current')"
             >
-              当前文件
+              <svg aria-hidden="true" viewBox="0 0 24 24"><path :d="icons.fileText" /></svg>
             </button>
           </div>
         </div>
